@@ -24,7 +24,7 @@ jobs:
             mesa-libGLES mesa-libEGL mesa-dri-drivers dbus-daemon dbus-tools \
             desktop-file-utils libappstream-glib
           dbus-uuidgen > /etc/machine-id
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Tests (headless core + GTK tests under Xvfb; any skip fails)
         env:
           GTK_A11Y: none

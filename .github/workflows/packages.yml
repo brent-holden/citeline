@@ -15,10 +15,10 @@ jobs:
           dnf install -y --setopt=install_weak_deps=False \
             rpm-build python3-devel python3-gobject gobject-introspection gtk4 libadwaita \
             python3-pytest git desktop-file-utils libappstream-glib
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build RPM (%check runs the test suite)
         run: bash packaging/build-rpm.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: rpm
           path: dist/*.rpm
@@ -26,10 +26,10 @@ jobs:
   deb:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build deb (full test suite runs inside Ubuntu 26.04)
         run: bash packaging/build-deb.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: deb
           path: dist/*.deb
@@ -37,13 +37,13 @@ jobs:
   flatpak:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install flatpak-builder
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends flatpak flatpak-builder
       - name: Cache Flatpak runtimes and build state
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.local/share/flatpak
@@ -52,7 +52,7 @@ jobs:
           restore-keys: flatpak-gnome51-
       - name: Build Flatpak bundle
         run: bash packaging/build-flatpak.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: flatpak
           path: dist/*.flatpak

@@ -1,0 +1,34 @@
+app-id: io.github.brent_holden.Teleprompter
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: teleprompter
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  # GPU rendering: GTK 4 draws the 60 fps scroll with GL/Vulkan
+  - --device=dri
+# Opening script files goes through the portal (Gtk.FileDialog), so no
+# --filesystem access is needed.
+modules:
+  - name: teleprompter
+    buildsystem: simple
+    build-commands:
+      # The GNOME runtime ships python3 and PyGObject; only install our code.
+      # (No pip: its build isolation fetches setuptools, and builds are offline.)
+      - install -d /app/lib/teleprompter
+      - cp -a teleprompter /app/lib/teleprompter/
+      - find /app/lib/teleprompter -name __pycache__ -prune -exec rm -rf {} +
+      - install -Dm755 packaging/flatpak/teleprompter.sh /app/bin/teleprompter
+      - install -Dm644 data/io.github.brent_holden.Teleprompter.desktop /app/share/applications/io.github.brent_holden.Teleprompter.desktop
+      - install -Dm644 data/io.github.brent_holden.Teleprompter.metainfo.xml /app/share/metainfo/io.github.brent_holden.Teleprompter.metainfo.xml
+      - install -Dm644 data/io.github.brent_holden.Teleprompter.svg /app/share/icons/hicolor/scalable/apps/io.github.brent_holden.Teleprompter.svg
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - dist
+          - .flatpak-builder
+          - .git
+          - .pytest_cache

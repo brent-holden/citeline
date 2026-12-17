@@ -1,0 +1,45 @@
+# Runs the full test suite on every push and pull request, on Fedora (the
+# target OS) with its own GTK 4 and libadwaita, under Xvfb so the
+# display-gated GTK tests run too — not just the headless core.
+name: CI
+
+on:
+  push:
+    branches: ["**"]   # tags go through Release instead
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: docker.io/library/fedora:45
+    steps:
+      # Mesa (software GL) is needed because GTK's GL renderer aborts without
+      # libGLESv2 — desktops always have it, a minimal container doesn't.
+      # A session bus + machine-id make GtkApplication behave as on a desktop.
+      - name: Install build and test dependencies
+        run: |
+          dnf install -y --setopt=install_weak_deps=False \
+            python3-gobject gobject-introspection gtk4 libadwaita python3-pytest git \
+            xorg-x11-server-Xvfb xorg-x11-xauth google-noto-sans-fonts \
+            mesa-libGLES mesa-libEGL mesa-dri-drivers dbus-daemon dbus-tools \
+            desktop-file-utils libappstream-glib
+          dbus-uuidgen > /etc/machine-id
+      - uses: actions/checkout@v7
+      - name: Tests (headless core + GTK tests under Xvfb; any skip fails)
+        env:
+          GTK_A11Y: none
+        run: |
+          set -o pipefail
+          dbus-run-session -- xvfb-run -a python3 -m pytest -v -rs | tee /tmp/pytest.txt
+          # a skip here means Xvfb/GTK didn't come up and GTK tests never ran
+          ! grep -q "SKIPPED" /tmp/pytest.txt
+      - name: Validate desktop entry and appstream metadata
+        run: |
+          desktop-file-validate data/io.github.brent_holden.Teleprompter.desktop
+          appstream-util validate-relax --nonet data/io.github.brent_holden.Teleprompter.metainfo.xml
+
+  # Package builds run on every push too, so a broken spec, control file or
+  # Flatpak manifest fails before a release tag — the Release workflow then
+  # only publishes what already builds.
+  packages:
+    uses: ./.github/workflows/packages.yml

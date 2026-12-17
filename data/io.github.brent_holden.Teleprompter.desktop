@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Teleprompter
+Comment=Scroll a script at your reading speed
+Exec=teleprompter %f
+Icon=io.github.brent_holden.Teleprompter
+Terminal=false
+Categories=Office;Presentation;
+MimeType=text/plain;text/markdown;
+StartupWMClass=io.github.brent_holden.Teleprompter

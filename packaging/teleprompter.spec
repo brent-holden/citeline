@@ -1,7 +1,7 @@
 %global app_id io.github.brent_holden.Teleprompter
 
 Name:           teleprompter
-Version:        0.3.0
+Version:        0.4.0
 Release:        1%{?dist}
 Summary:        Scroll a script at your reading speed
 
@@ -31,7 +31,7 @@ Requires:       gobject-introspection
 Requires:       libX11
 # Shows the tray icon on GNOME (KDE has tray support built in)
 Recommends:     gnome-shell-extension-appindicator
-# Voice follow (English only): microphone capture via GStreamer. The
+# Voice follow: microphone capture via GStreamer. The
 # recogniser itself (sherpa-onnx) isn't packaged for Fedora; see README.
 Recommends:     gstreamer1-plugins-base
 Recommends:     gstreamer1-plugins-good
@@ -78,6 +78,12 @@ appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/%{app_id}.meta
 %{_datadir}/icons/hicolor/symbolic/apps/%{app_id}-symbolic.svg
 
 %changelog
+* Thu Dec 17 2026 Brent Holden - 0.4.0-1
+- Voice follow in 35 languages: choose the language and speech model in
+  Settings (dedicated models for de/fr/es/ru/zh/ko/ja, mixed zh+en, and a
+  multilingual model for the rest); download and remove models there
+- Chinese, Japanese and Thai scripts are matched character by character
+
 * Thu Dec 17 2026 Brent Holden - 0.3.0-1
 - Voice follow (English only): the drop-down listens to the microphone,
   highlights words as they're said and scrolls to keep up; offline

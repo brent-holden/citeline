@@ -29,7 +29,8 @@ TEXT = ("Good morning everyone, and thanks for joining. Today I want to walk you
 class FakeListener:
     instances = []
 
-    def __init__(self, spec, on_transcript, on_utterance_end, on_error, on_ready):
+    def __init__(self, spec, on_transcript, on_utterance_end, on_error, on_ready, language=""):
+        self.spec, self.language = spec, language
         self.on_transcript, self.on_utterance_end = on_transcript, on_utterance_end
         self.on_error, self.on_ready = on_error, on_ready
         self.listening = False
@@ -318,3 +319,26 @@ def test_dropdown_shows_fallback_notice_and_follows_settings(dropdown):
     dropdown.toggle_playback()
     assert dropdown.status_label.get_visible()
     assert "isn't connected" in dropdown.status_label.get_text()
+
+
+# --- language / model ----------------------------------------------------------------------
+
+def test_model_switch_while_listening_uses_a_new_recognizer():
+    from teleprompter.speech.model import CHINESE_SMALL, ENGLISH_20M
+    view, controller = make_view()
+    voice = make_voice(view, controller)
+    voice.start()
+    first = FakeListener.instances[-1]
+    assert first.spec is ENGLISH_20M and first.language == "en"
+    voice.set_model("zh")
+    assert not first.listening
+    second = FakeListener.instances[-1]
+    assert second is not first and second.spec is CHINESE_SMALL and second.language == "zh"
+    assert second.listening and voice.listening
+
+
+def test_dropdown_follows_language_setting(dropdown):
+    from teleprompter.speech.model import MULTILINGUAL
+    dropdown.settings.set("voice_language", "it")
+    dropdown.apply_settings()
+    assert dropdown.voice.spec is MULTILINGUAL and dropdown.voice.language == "it"

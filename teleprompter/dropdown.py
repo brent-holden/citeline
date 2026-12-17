@@ -117,6 +117,7 @@ class DropdownWindow(Gtk.Window):
         self.voice = VoiceFollow(
             self.prompt_view, self.controller, on_status=self._on_voice_status,
             language=settings.get("voice_language"),
+            model_id=settings.get("voice_model"),
             microphone=settings.get("microphone"),
         )
 
@@ -163,7 +164,7 @@ class DropdownWindow(Gtk.Window):
         faster = self.faster_button = Gtk.Button(icon_name="go-up-symbolic", tooltip_text="Faster (Up)")
         faster.connect("clicked", lambda *_: self.change_speed(+WPM_STEP))
         self.mic_button = Gtk.ToggleButton(icon_name="audio-input-microphone-symbolic")
-        self.mic_button.set_tooltip_text("Follow my voice — English only (V)")
+        self.mic_button.set_tooltip_text("Follow my voice (V)")
         self.mic_button.set_active(self.settings.get("voice_follow"))
         self.mic_button.connect("toggled", self._on_mic_toggled)
         restart = Gtk.Button(icon_name="media-skip-backward-symbolic", tooltip_text="Back to start")
@@ -239,6 +240,7 @@ class DropdownWindow(Gtk.Window):
         highlight.parse(self.settings.get("highlight_color"))
         self.prompt_view.set_highlight_color(highlight)
         self.voice.set_microphone(self.settings.get("microphone"))
+        self.voice.set_model(self.settings.get("voice_language"), self.settings.get("voice_model"))
         if self.mic_button.get_active() != self.settings.get("voice_follow"):
             self.mic_button.set_active(self.settings.get("voice_follow"))
         self.apply_size()
@@ -309,7 +311,8 @@ class DropdownWindow(Gtk.Window):
             self.controls_revealer.set_reveal_child(True)
         elif state == voice_follow.DOWNLOADING:
             self.status_label.set_text(
-                f"Downloading the English speech model ({self.voice.spec.download_mb} MB)… {detail}")
+                f"Downloading the {self.voice.spec.label} speech model "
+                f"({self.voice.spec.download_mb} MB)… {detail}")
             self.status_label.set_visible(True)
         elif state == voice_follow.LISTENING and detail:
             self.status_label.set_text(detail)  # e.g. fell back to the default mic

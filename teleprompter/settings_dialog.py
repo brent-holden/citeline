@@ -127,18 +127,49 @@ class SettingsDialog(Adw.PreferencesDialog):
         voice = Adw.PreferencesGroup(
             title="Voice follow",
             description="Scrolls the drop-down to keep up with your voice and highlights "
-                        "the words you've said. English only for now. Speech is recognised "
-                        "on this computer; audio never leaves it.",
+                        "the words you've said. Speech is recognised on this computer; "
+                        "audio never leaves it. Models download once per language.",
         )
         page.add(voice)
 
         self.voice_switch = Gtk.Switch()
         self.voice_switch.set_active(store.get("voice_follow"))
         self.voice_switch.connect("notify::active", lambda *_: self._changed("voice_follow"))
-        voice.add(self._row("Follow my voice (English)", self.voice_switch))
+        voice.add(self._row("Follow my voice", self.voice_switch))
+
+        # Language (searchable), then the models that speak it.
+        from teleprompter.speech.model import SUPPORTED_LANGUAGES, LANGUAGES, language_name
+        self._languages = sorted(SUPPORTED_LANGUAGES, key=lambda c: LANGUAGES[c][1])
+        self.language_row = Adw.ComboRow(title="Language", enable_search=True)
+        self.language_row.set_expression(Gtk.PropertyExpression.new(Gtk.StringObject, None, "string"))
+        self.language_row.set_model(Gtk.StringList.new([language_name(c) for c in self._languages]))
+        current_language = store.get("voice_language")
+        if current_language in self._languages:
+            self.language_row.set_selected(self._languages.index(current_language))
+        self.language_row.connect("notify::selected", lambda *_: self._on_language_selected())
+        voice.add(self.language_row)
+
+        self.model_choice_row = Adw.ComboRow(title="Speech model", use_subtitle=True)
+        self._model_ids: list[str] = []
+        self._models_updating = False
+        self.model_choice_row.connect("notify::selected", lambda *_: self._on_model_selected())
+        voice.add(self.model_choice_row)
+
+        self.model_row = Adw.ActionRow(title="Model status")
+        self.model_button = Gtk.Button(label="Download", valign=Gtk.Align.CENTER)
+        self.model_button.add_css_class("suggested-action")
+        self.model_button.connect("clicked", lambda *_: self._download_model())
+        self.remove_button = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER,
+                                        tooltip_text="Remove this model to free disk space")
+        self.remove_button.add_css_class("flat")
+        self.remove_button.connect("clicked", lambda *_: self._remove_model())
+        self.model_row.add_suffix(self.model_button)
+        self.model_row.add_suffix(self.remove_button)
+        voice.add(self.model_row)
+        self._populate_models()
 
         # Microphone: "System default" first, then every real input.
-        self.mic_row = Adw.ComboRow(title="Microphone")
+        self.mic_row = Adw.ComboRow(title="Microphone", use_subtitle=True)
         self._mic_ids: list[str] = []
         self._mic_monitor = None
         self._mic_updating = False
@@ -150,11 +181,11 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.test_button = Gtk.ToggleButton(label="Test", valign=Gtk.Align.CENTER)
         self.test_button.connect("toggled", lambda b: self._toggle_mic_test(b.get_active()))
         self._meter = None
-        test_row = Adw.ActionRow(title="Input level",
-                                 subtitle="Speak to check this microphone hears you")
-        test_row.add_suffix(self.level_bar)
-        test_row.add_suffix(self.test_button)
-        voice.add(test_row)
+        self.test_row = Adw.ActionRow(title="Input level",
+                                      subtitle="Speak to check this microphone hears you")
+        self.test_row.add_suffix(self.level_bar)
+        self.test_row.add_suffix(self.test_button)
+        voice.add(self.test_row)
         self._populate_microphones()
         self.connect("closed", lambda *_: self._shutdown_audio())
 
@@ -165,13 +196,6 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.highlight_button.set_rgba(highlight)
         self.highlight_button.connect("notify::rgba", lambda *_: self._changed("highlight_color"))
         voice.add(self._row("Spoken-word highlight", self.highlight_button))
-
-        self.model_row = Adw.ActionRow(title="Speech model")
-        self.model_button = Gtk.Button(label="Download", valign=Gtk.Align.CENTER)
-        self.model_button.connect("clicked", lambda *_: self._download_model())
-        self.model_row.add_suffix(self.model_button)
-        voice.add(self.model_row)
-        self._refresh_model_row()
 
     # --- microphone ------------------------------------------------------------
 
@@ -184,7 +208,7 @@ class SettingsDialog(Adw.PreferencesDialog):
                 self._mic_updating = True
                 self.mic_row.set_model(Gtk.StringList.new(["System default"]))
                 self._mic_updating = False
-                self.mic_row.set_subtitle(GSTREAMER_MISSING)
+                self.test_row.set_subtitle(GSTREAMER_MISSING)
                 self.test_button.set_sensitive(False)
                 return False
         mics = self._mic_monitor.list()
@@ -204,7 +228,7 @@ class SettingsDialog(Adw.PreferencesDialog):
         self._mic_updating = False
         self._mic_ids = ids
         if not self._mic_monitor.available:
-            self.mic_row.set_subtitle("Microphone list unavailable (no PulseAudio/PipeWire)")
+            self.test_row.set_subtitle("Microphone list unavailable (no PulseAudio/PipeWire)")
         self._mic_monitor.start()  # hot-plug updates while the dialog is open
         return False
 
@@ -230,7 +254,7 @@ class SettingsDialog(Adw.PreferencesDialog):
         if on:
             def failed(message):
                 self.test_button.set_active(False)
-                self.mic_row.set_subtitle(f"Couldn't open this microphone: {message}")
+                self.test_row.set_subtitle(f"Couldn't open this microphone: {message}")
 
             self._meter = LevelMeter(self.selected_microphone(), self.level_bar.set_value, failed)
             self._meter.start()
@@ -244,9 +268,50 @@ class SettingsDialog(Adw.PreferencesDialog):
 
     # --- speech model ----------------------------------------------------------
 
+    def selected_language(self) -> str:
+        index = self.language_row.get_selected()
+        return self._languages[index] if 0 <= index < len(self._languages) else "en"
+
+    def selected_model(self) -> str:
+        """Model id, or "" when the recommended model is chosen."""
+        index = self.model_choice_row.get_selected()
+        if index <= 0 or index >= len(self._model_ids):
+            return ""
+        return self._model_ids[index]
+
     def _speech_spec(self):
         from teleprompter.speech.model import model_for
-        return model_for(self.store.get("voice_language"))
+        return model_for(self.selected_language(), self.selected_model())
+
+    def _populate_models(self) -> None:
+        from teleprompter.speech.model import is_installed, models_for
+
+        models = models_for(self.selected_language())
+        current = self.store.get("voice_model")
+        labels, ids = [], []
+        for i, spec in enumerate(models):
+            mark = " ✓" if is_installed(spec) else ""
+            prefix = "Recommended: " if i == 0 else ""
+            labels.append(f"{prefix}{spec.label} ({spec.download_mb} MB){mark}")
+            ids.append(spec.id)
+        self._models_updating = True
+        self.model_choice_row.set_model(Gtk.StringList.new(labels))
+        self.model_choice_row.set_selected(ids.index(current) if current in ids else 0)
+        self._models_updating = False
+        self._model_ids = ids
+        self._refresh_model_row()
+
+    def _on_language_selected(self) -> None:
+        self._changed("voice_language")
+        self._populate_models()
+        if self.store.get("voice_model") not in self._model_ids:
+            self._changed("voice_model")  # previous language's model doesn't apply
+
+    def _on_model_selected(self) -> None:
+        if self._models_updating:
+            return
+        self._changed("voice_model")
+        self._refresh_model_row()
 
     def _refresh_model_row(self, downloading: str | None = None) -> None:
         from teleprompter.speech.engine import engine_available
@@ -254,35 +319,46 @@ class SettingsDialog(Adw.PreferencesDialog):
 
         spec = self._speech_spec()
         problem = engine_available()
+        installed = is_installed(spec)
+        self.model_button.set_visible(False)
+        self.remove_button.set_visible(False)
         if problem:
             self.model_row.set_subtitle(problem)
-            self.model_button.set_visible(False)
+            self.remove_button.set_visible(installed)  # freeing disk always works
         elif downloading is not None or Download.running(spec):
-            self.model_row.set_subtitle(f"{spec.label} — downloading… {downloading or ''}")
-            self.model_button.set_visible(False)
-        elif is_installed(spec):
-            self.model_row.set_subtitle(f"{spec.label} — installed")
-            self.model_button.set_visible(False)
+            self.model_row.set_subtitle(f"Downloading… {downloading or ''}")
+        elif installed:
+            self.model_row.set_subtitle(f"Installed ({spec.disk_mb} MB on disk) · {spec.license}")
+            self.remove_button.set_visible(True)
         else:
             self.model_row.set_subtitle(
-                f"{spec.label} — not downloaded ({spec.download_mb} MB); "
-                "downloads automatically the first time you use voice follow")
+                f"Not downloaded ({spec.download_mb} MB) · {spec.license}. "
+                "Downloads automatically the first time you use voice follow.")
             self.model_button.set_visible(True)
 
     def _download_model(self) -> None:
         from teleprompter.speech.model import Download
 
+        spec = self._speech_spec()
+
         def progress(fraction):
-            self._refresh_model_row(f"{int(fraction * 100)}%")
+            if self._speech_spec() == spec:
+                self._refresh_model_row(f"{int(fraction * 100)}%")
 
         def done(error):
-            self._refresh_model_row()
-            if error:
+            self._populate_models()  # updates the ✓ marks
+            if error and self._speech_spec() == spec:
                 self.model_row.set_subtitle(f"Download failed: {error}")
                 self.model_button.set_visible(True)
 
-        Download.start(self._speech_spec(), progress, done)
+        Download.start(spec, progress, done)
         self._refresh_model_row("0%")
+
+    def _remove_model(self) -> None:
+        from teleprompter.speech.model import remove
+
+        remove(self._speech_spec())
+        self._populate_models()
 
     # --- helpers -------------------------------------------------------------
 
@@ -306,6 +382,8 @@ class SettingsDialog(Adw.PreferencesDialog):
             "dropdown_height": int(self.dropdown_height_spin.get_value()),
             "dropdown_font_size": int(self.dropdown_font_spin.get_value()),
             "voice_follow": self.voice_switch.get_active(),
+            "voice_language": self.selected_language(),
+            "voice_model": self.selected_model(),
             "microphone": self.selected_microphone(),
             "highlight_color": self.highlight_button.get_rgba().to_string(),
         }[key]

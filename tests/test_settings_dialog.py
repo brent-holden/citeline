@@ -129,5 +129,73 @@ def test_dialog_works_without_gstreamer(tmp_path, monkeypatch):
     monkeypatch.setattr(SettingsDialog, "mic_monitor_factory", staticmethod(no_gst))
     d, store = make_dialog(tmp_path)
     assert mic_labels(d) == ["System default"]
-    assert "GStreamer" in d.mic_row.get_subtitle()
+    assert "GStreamer" in d.test_row.get_subtitle()
     assert not d.test_button.get_sensitive()
+
+
+# --- language & model ---------------------------------------------------------------------
+
+def combo_labels(row):
+    model = row.get_model()
+    return [model.get_string(i) for i in range(model.get_n_items())]
+
+
+@pytest.fixture
+def no_models(tmp_path, monkeypatch):
+    monkeypatch.setenv("TELEPROMPTER_MODELS_DIR", str(tmp_path / "models"))
+    monkeypatch.setattr(SettingsDialog, "mic_monitor_factory", staticmethod(FakeMicMonitor))
+
+
+def test_language_defaults_to_english_with_recommended_model(tmp_path, no_models):
+    d, store = make_dialog(tmp_path)
+    assert d.selected_language() == "en"
+    labels = combo_labels(d.model_choice_row)
+    assert labels[0].startswith("Recommended: English (Zipformer 20M")
+    assert any("Multilingual" in label for label in labels)
+    assert d.selected_model() == ""
+
+
+def test_choosing_a_language_lists_its_models_and_saves(tmp_path, no_models):
+    d, store = make_dialog(tmp_path)
+    d.language_row.set_selected(d._languages.index("zh"))
+    assert store.get("voice_language") == "zh"
+    labels = combo_labels(d.model_choice_row)
+    assert labels[0].startswith("Recommended: 中文")
+    assert any("English, mixed" in label for label in labels)
+    d.model_choice_row.set_selected(1)
+    assert store.get("voice_model") == "sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-int8-2026-06-05"
+    # switching language drops a model that doesn't speak it
+    d.language_row.set_selected(d._languages.index("de"))
+    assert store.get("voice_model") == ""
+    assert "Deutsch" in combo_labels(d.model_choice_row)[0]
+
+
+def test_language_list_covers_every_supported_language(tmp_path, no_models):
+    from teleprompter.speech.model import SUPPORTED_LANGUAGES
+    d, _ = make_dialog(tmp_path)
+    assert sorted(d._languages) == sorted(SUPPORTED_LANGUAGES)
+    assert "Italiano (Italian)" in combo_labels(d.language_row)
+
+
+def test_installed_model_shows_check_and_can_be_removed(tmp_path, no_models, monkeypatch):
+    from teleprompter.speech import engine, model
+    monkeypatch.setattr(engine, "engine_available", lambda: None)  # as if sherpa-onnx is installed
+    from tests.test_speech_model import fake_archive
+    model.install_from_archive(model.ENGLISH_20M, fake_archive(model.ENGLISH_20M))
+    d, _ = make_dialog(tmp_path)
+    assert combo_labels(d.model_choice_row)[0].endswith("✓")
+    assert d.remove_button.get_visible() and not d.model_button.get_visible()
+    d._remove_model()
+    assert not model.is_installed(model.ENGLISH_20M)
+    assert not combo_labels(d.model_choice_row)[0].endswith("✓")
+    assert d.model_button.get_visible()
+
+
+def test_without_sherpa_installed_models_can_still_be_removed(tmp_path, no_models, monkeypatch):
+    from teleprompter.speech import engine, model
+    from tests.test_speech_model import fake_archive
+    monkeypatch.setattr(engine, "engine_available", lambda: "sherpa-onnx is not installed")
+    model.install_from_archive(model.ENGLISH_20M, fake_archive(model.ENGLISH_20M))
+    d, _ = make_dialog(tmp_path)
+    assert "not installed" in d.model_row.get_subtitle()
+    assert d.remove_button.get_visible() and not d.model_button.get_visible()

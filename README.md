@@ -5,7 +5,8 @@ A teleprompter for Fedora Linux (and any GTK4 desktop), inspired by
 tray; when you start a script, the prompter **drops down from the top of the
 screen**, centred under the top bar and above your other windows, and scrolls
 at a steady words-per-minute rate you can adjust on the fly — or **follows
-your voice**, highlighting each word as you say it (English only for now).
+your voice**, highlighting each word as you say it — in English and 34 other
+languages.
 
 Built with Python, GTK 4 and libadwaita, so it looks at home on GNOME and Fedora.
 
@@ -22,13 +23,13 @@ Built with Python, GTK 4 and libadwaita, so it looks at home on GNOME and Fedora
   keyboard shortcuts, drop-down buttons and tray scroll — all in words per
   minute (20–400), tweakable mid-read. They stay in sync, and the slider's
   value is remembered as your default speed for next time.
-- **Voice follow** (English only): turn on the mic button in the drop-down
+- **Voice follow** in 35 languages: turn on the mic button in the drop-down
   and it listens instead of scrolling at a fixed speed. Words you've said turn
   amber, the word you just said is underlined, and the text scrolls to keep
   your current line at the reading line. Ad-libs pause it; skipping ahead
   (even a whole paragraph) is picked up; clicking a line re-starts following
   from there. Recognition runs **offline on your computer** — audio never
-  leaves it. See [Voice follow](#voice-follow-english-only) below.
+  leaves it. See [Voice follow](#voice-follow) below.
 - **Play/pause** with Space; click anywhere in the text to jump there
 - **In-window mode** (Settings → Prompter) shows the prompter in the editor
   window instead, with **fullscreen** for recording setups (F / Esc)
@@ -62,14 +63,14 @@ Wayland.
 ### Fedora (RPM)
 
 ```bash
-sudo dnf install https://github.com/brent-holden/teleprompter/releases/latest/download/teleprompter-0.3.0-1.fc45.noarch.rpm
+sudo dnf install https://github.com/brent-holden/teleprompter/releases/latest/download/teleprompter-0.4.0-1.fc45.noarch.rpm
 python3 -m pip install --user sherpa-onnx   # for voice follow (not packaged in Fedora)
 ```
 
 ### Ubuntu/Debian (.deb)
 
 ```bash
-sudo apt install ./teleprompter_0.3.0-1_all.deb
+sudo apt install ./teleprompter_0.4.0-1_all.deb
 python3 -m pip install --user --break-system-packages sherpa-onnx   # for voice follow
 ```
 
@@ -80,13 +81,13 @@ recommended.
 ### Flatpak
 
 ```bash
-flatpak install --user teleprompter-0.3.0.flatpak
+flatpak install --user teleprompter-0.4.0.flatpak
 flatpak run io.github.brent_holden.Teleprompter
 ```
 
 The Flatpak bundles the speech recogniser (x86_64) and has microphone access
 (`--socket=pulseaudio` — Flatpak has no microphone portal yet) and network
-access (only used to download the speech model once).
+access (only used to download speech models).
 
 ### From source
 
@@ -103,23 +104,47 @@ teleprompter                     # opens the editor to paste a script
 
 `TELEPROMPTER_DEMO=1 teleprompter` drops down a built-in sample script.
 
-## Voice follow (English only)
+## Voice follow
 
-Voice follow currently understands **English only** — the speech model it
-uses is English, and other languages will be recognised poorly or not at
-all. Multi-language support is planned (the model registry in
-`teleprompter/speech/model.py` is keyed by language for this).
+To use it, pick your **Language** in *Settings → Voice follow* (English by
+default), then click the **microphone** button in the drop-down's controls
+(or press **V**, or turn on *Follow my voice* in Settings) and press
+**Space** or play to start listening. The first time you use a language,
+Teleprompter downloads its speech model into
+`~/.local/share/teleprompter/models/` — progress shows in the drop-down — or
+download it ahead of time with the **Download** button in Settings. Models
+you no longer need can be removed there too (🗑).
 
-To use it, click the **microphone** button in the drop-down's controls (or
-press **V**, or turn on *Settings → Voice follow*), then press **Space** or
-play to start listening. The first time, Teleprompter downloads the English
-speech model (122 MB download, 42 MB on disk, into
-`~/.local/share/teleprompter/models/`) — progress shows in the drop-down. You
-can also download it ahead of time from Settings.
+### Languages and models
 
-How it works: microphone audio is captured with GStreamer, recognised by
-[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (a streaming Zipformer
-model; about 0.3 s behind your voice, using a few percent of one CPU core),
+Each language has a recommended model, chosen automatically; where there's
+a choice, *Settings → Speech model* lets you pick another. All are streaming
+[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) models, tested with
+real recordings in each language:
+
+| Language | Recommended model | Download | Licence |
+|---|---|---|---|
+| English | Zipformer 20M (fast) | 122 MB | Apache-2.0 |
+| Deutsch, Français | Kroko | 58 / 57 MB | CC-BY-SA 4.0 (Banafo) |
+| Español | Kroko | 124 MB | CC-BY-SA 4.0 (Banafo) |
+| Русский | Zipformer small | 24 MB | Apache-2.0 |
+| 中文 | Zipformer CTC small | 21 MB | Apache-2.0 |
+| 한국어 | Zipformer | 418 MB (132 MB on disk) | none stated upstream |
+| 日本語 | Vosk small (Kaldi) | 39 MB | Apache-2.0 |
+| 中文 + English, mixed | X-ASR (alternative for zh/en) | 134 MB | Apache-2.0 |
+| Arabic, Bulgarian, Croatian, Czech, Danish, Dutch, Estonian, Finnish, Greek, Hebrew, Hindi, Hungarian, Italian, Latvian, Lithuanian, Maltese, Norwegian, Polish, Portuguese, Romanian, Slovak, Slovenian, Swedish, Thai, Turkish, Ukrainian, Vietnamese | Multilingual Nemotron 3.5 (also an alternative for the languages above) | 475 MB (682 MB on disk) | OpenMDW-1.1 (NVIDIA) |
+
+The multilingual model is much larger and heavier (it uses 4 CPU threads);
+the dedicated models run on a few percent of one core. Chinese, Japanese and
+Thai are matched character by character, since they're written without
+spaces. Models are downloaded at runtime from the
+[sherpa-onnx releases](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models),
+never bundled, so each keeps its own licence.
+
+### How it works
+
+Microphone audio is captured with GStreamer, recognised by sherpa-onnx (the
+English model runs about 0.3 s behind your voice),
 and matched against the script with fuzzy word alignment adapted from
 Textream — tolerant of misrecognitions and ad-libs, forward-only, and able
 to re-find your place if you skip ahead. Nothing is sent anywhere.
@@ -170,9 +195,9 @@ Via the gear button in the header bar (written to
   window; drop-down width, height and font size
 - 3-second countdown on/off
 - Default speed in words per minute (same value as the editor's Speed slider)
-- Voice follow (English only): on/off, microphone (system default or a
-  specific input, with a live level test), spoken-word highlight colour, and
-  the speech model (status and download)
+- Voice follow: on/off, language (35, searchable), speech model (recommended
+  or an alternative; status, download, remove), microphone (system default
+  or a specific input, with a live level test), spoken-word highlight colour
 
 ## Development
 
@@ -210,7 +235,8 @@ install the bundle for your user.
 GitHub Actions ([`.github/workflows/`](.github/workflows/)):
 
 - **CI** (every branch push and PR): the full suite on Fedora 45 under Xvfb,
-  with sherpa-onnx and the (cached) English model installed — the job fails
+  with sherpa-onnx and small (cached) English, Russian, Chinese and Japanese
+  models installed, covering every recogniser type — the job fails
   if any test is skipped — plus desktop/appstream
   validation, then builds all three packages.
 - **Release** (pushing a `v*` tag): builds all three packages and attaches
@@ -220,7 +246,7 @@ To release: bump `version` in `pyproject.toml`, `Version` and `%changelog` in
 `packaging/teleprompter.spec`, and the `<release>` in the metainfo, then:
 
 ```bash
-git tag v0.3.0 && git push origin v0.3.0
+git tag v0.4.0 && git push origin v0.4.0
 ```
 
 ## Roadmap
@@ -228,7 +254,6 @@ git tag v0.3.0 && git push origin v0.3.0
 Planned on the same foundation (see
 [`docs/superpowers/specs/2026-12-16-linux-teleprompter-classic-design.md`](docs/superpowers/specs/2026-12-16-linux-teleprompter-classic-design.md)):
 
-- Voice follow in more languages (today: English only)
 - Remote control / Director mode (browser-based script editing)
 - `.pptx` presenter-notes import, multi-page scripts
 

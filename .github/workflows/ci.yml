@@ -28,19 +28,26 @@ jobs:
           # Voice follow's recogniser isn't packaged for Fedora; tests use the PyPI wheel
           python3 -m pip install sherpa-onnx
       - uses: actions/checkout@v7
-      # The English speech model + sample clips, for the real-recognition tests
-      - name: Cache speech test model
+      # Small speech models + their sample clips for the real-recognition tests:
+      # one per recogniser kind (tests/speech_fixtures.py TEST_MODELS)
+      - name: Cache speech test models
         id: model-cache
         uses: actions/cache@v6
         with:
           path: ~/test-models
-          key: speech-model-sherpa-onnx-streaming-zipformer-en-20M-2023-02-17
-      - name: Download speech test model
+          key: speech-test-models-v2-en20M-ru-small-zh-ctc-small-ja-vosk
+      - name: Download speech test models
         if: steps.model-cache.outputs.cache-hit != 'true'
         run: |
-          mkdir -p ~/test-models
-          curl -sSLf https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17.tar.bz2 \
-            | tar xj -C ~/test-models
+          mkdir -p ~/test-models && cd ~/test-models
+          base=https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models
+          for a in sherpa-onnx-streaming-zipformer-en-20M-2023-02-17.tar.bz2 \
+                   sherpa-onnx-streaming-zipformer-small-ru-vosk-int8-2025-08-16.tar.bz2 \
+                   sherpa-onnx-streaming-zipformer-small-ctc-zh-int8-2025-04-01.tar.bz2; do
+            curl -sSLf "$base/$a" | tar xj
+          done
+          curl -sSLf -o ja.zip "$base/vosk-model-small-ja-0.22-onnx-int8.zip"
+          python3 -m zipfile -e ja.zip . && rm ja.zip
       - name: Tests (headless core + GTK tests under Xvfb; any skip fails)
         env:
           GTK_A11Y: none

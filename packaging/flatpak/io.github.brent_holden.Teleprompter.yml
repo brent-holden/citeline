@@ -17,12 +17,12 @@ finish-args:
   # Voice follow: the microphone. There is no microphone portal yet, so this
   # is the standard route (PipeWire via its PulseAudio server).
   - --socket=pulseaudio
-  # Voice follow: one-time download of the English speech model (~122 MB)
+  # Voice follow: downloading speech models (once per language)
   - --share=network
 # Opening script files goes through the portal (Gtk.FileDialog), so no
 # --filesystem access is needed.
 modules:
-  # Speech recognition for voice follow (English only today). Prebuilt
+  # Speech recognition for voice follow. Prebuilt
   # wheels: sherpa-onnx-core bundles its own onnxruntime. x86_64 only.
   - name: sherpa-onnx
     only-arches: [x86_64]

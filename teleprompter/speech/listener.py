@@ -54,14 +54,15 @@ class Listener:
     """
 
     def __init__(self, spec, on_transcript, on_utterance_end=None, on_error=None,
-                 on_ready=None, source: str = DEFAULT_SOURCE, recognizer_factory=None) -> None:
+                 on_ready=None, source: str = DEFAULT_SOURCE, recognizer_factory=None,
+                 language: str = "") -> None:
         self.spec = spec
         self.on_transcript = on_transcript
         self.on_utterance_end = on_utterance_end
         self.on_error = on_error
         self.on_ready = on_ready
         self.source = source
-        self._factory = recognizer_factory or (lambda: Recognizer(spec))
+        self._factory = recognizer_factory or (lambda: Recognizer(spec, language))
         self._recognizer = None
         self._pipeline = None
         self._lock = threading.Lock()

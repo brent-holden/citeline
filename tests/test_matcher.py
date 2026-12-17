@@ -119,3 +119,57 @@ def test_empty_script():
     m = Matcher("")
     assert m.feed("hello there") == 0
     assert m.finished
+
+
+# --- other languages ---------------------------------------------------------------------
+
+ZH_SCRIPT = "对我做了介绍，那么我想说的是呢，大家如果对我的研究感兴趣呢，可以来找我。谢谢大家。"
+
+
+def test_tokens_split_unspaced_scripts_into_characters():
+    from teleprompter.speech.matcher import tokens
+    assert tokens("Hello, 世界!") == ["hello", "世", "界"]
+    assert tokens("这是 ALWAYS 什么") == ["这", "是", "always", "什", "么"]
+    assert tokens("Ｆｕｌｌ　ｗｉｄｔｈ") == ["full", "width"]   # full-width folded
+    assert tokens("नमस्ते दुनिया") == ["नमस्ते", "दुनिया"]      # combining marks kept
+
+
+def test_chinese_follows_character_by_character():
+    m = Matcher(ZH_SCRIPT)
+    # real output of the Chinese CTC model on its sample clip (no punctuation)
+    assert grow_chars(m, "对我做了介绍那么我想说的是呢大家如果对我的研究感兴趣呢") > 0
+    assert ZH_SCRIPT.encode()[:m.words[m.position - 1].end].decode().endswith("感兴趣呢")
+
+
+def test_chinese_skip_ahead_is_reacquired():
+    m = Matcher(ZH_SCRIPT)
+    grow_chars(m, "对我做了介绍")
+    m.new_utterance()
+    grow_chars(m, "可以来找我谢谢")
+    assert ZH_SCRIPT.encode()[:m.words[m.position - 1].end].decode().endswith("谢谢")
+
+
+def test_japanese_tolerates_misrecognised_characters():
+    script = "国があなたのために何ができるかを問うのではなく、あなたが国のために何ができるかを問いてください。"
+    m = Matcher(script)
+    # real Vosk output: two misrecognitions ("とのでは", "到着なさい")
+    grow_chars(m, "国があなたのために何ができるかをとのではなくあなたが国のために何ができるかを到着なさい")
+    assert m.position >= len(m.words) - 6
+
+
+def test_mixed_chinese_and_english():
+    m = Matcher("这是第一种，第二种叫 always，什么意思啊？")
+    grow_chars(m, "这是第一种第二种叫呃与 ALWAYS ALWAYS 什么意思啊")
+    assert m.finished
+
+
+def test_german_with_punctuation_and_case():
+    m = Matcher("Alles hat ein Ende, nur die Wurst hat zwei.")
+    assert grow(m, "Alles hat ein Ende, nur die Wurst hat zwei.") == 9
+
+
+def grow_chars(matcher, transcript):
+    """Feed a transcript growing a character at a time (as CJK recognisers do)."""
+    for i in range(1, len(transcript) + 1):
+        matcher.feed(transcript[:i])
+    return matcher.position

@@ -1,0 +1,33 @@
+# Pushing a v* tag (e.g. `git tag v0.1.0 && git push --tags`) builds the
+# RPM, deb and Flatpak and attaches them to a GitHub release for the tag.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  packages:
+    uses: ./.github/workflows/packages.yml
+
+  publish:
+    needs: packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create release with packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --title "Teleprompter $GITHUB_REF_NAME" \
+            --generate-notes \
+            dist/*.rpm dist/*.deb dist/*.flatpak

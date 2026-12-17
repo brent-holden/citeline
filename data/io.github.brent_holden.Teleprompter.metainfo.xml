@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.brent_holden.Teleprompter</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Teleprompter</name>
+  <summary>Scroll a script at your reading speed</summary>
+  <description>
+    <p>
+      A teleprompter for recording videos and presenting, inspired by
+      Textream for macOS. Paste or open a script, then read it while it
+      scrolls at a steady words-per-minute rate you can adjust on the fly
+      with the slider or the arrow keys.
+    </p>
+    <p>
+      Includes fullscreen mode, a 3-second countdown before scrolling
+      starts, click-to-jump within the script, and horizontal/vertical
+      flip for beam-splitter mirror rigs. Typography (font family, size,
+      line spacing, text color) and behavior settings persist between
+      runs.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.brent_holden.Teleprompter.desktop</launchable>
+  <url type="homepage">https://github.com/brent-holden/teleprompter</url>
+  <developer_name>Brent Holden</developer_name>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-17">
+      <description>
+        <p>Initial release: adjustable-speed auto-scroll, editor, fullscreen,
+        countdown, flip for mirror rigs, persistent settings.</p>
+      </description>
+    </release>
+  </releases>
+</component>

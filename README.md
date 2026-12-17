@@ -63,14 +63,14 @@ Wayland.
 ### Fedora (RPM)
 
 ```bash
-sudo dnf install https://github.com/brent-holden/teleprompter/releases/latest/download/teleprompter-0.4.0-1.fc45.noarch.rpm
+sudo dnf install https://github.com/brent-holden/teleprompter/releases/latest/download/teleprompter-0.4.1-1.fc45.noarch.rpm
 python3 -m pip install --user sherpa-onnx   # for voice follow (not packaged in Fedora)
 ```
 
 ### Ubuntu/Debian (.deb)
 
 ```bash
-sudo apt install ./teleprompter_0.4.0-1_all.deb
+sudo apt install ./teleprompter_0.4.1-1_all.deb
 python3 -m pip install --user --break-system-packages sherpa-onnx   # for voice follow
 ```
 
@@ -81,7 +81,7 @@ recommended.
 ### Flatpak
 
 ```bash
-flatpak install --user teleprompter-0.4.0.flatpak
+flatpak install --user teleprompter-0.4.1.flatpak
 flatpak run io.github.brent_holden.Teleprompter
 ```
 
@@ -106,14 +106,28 @@ teleprompter                     # opens the editor to paste a script
 
 ## Voice follow
 
-To use it, pick your **Language** in *Settings → Voice follow* (English by
-default), then click the **microphone** button in the drop-down's controls
-(or press **V**, or turn on *Follow my voice* in Settings) and press
-**Space** or play to start listening. The first time you use a language,
-Teleprompter downloads its speech model into
-`~/.local/share/teleprompter/models/` — progress shows in the drop-down — or
-download it ahead of time with the **Download** button in Settings. Models
-you no longer need can be removed there too (🗑).
+1. In the editor, turn on **🎤 Follow my voice** (next to Start).
+2. Press **Start** and read aloud.
+
+That's it. The drop-down listens instead of scrolling at a fixed speed, and a
+small **mic meter** in its top-right corner shows it can hear you. The first
+time, it downloads the speech model for your language (progress shows in the
+drop-down). Pick another language in *Settings → Voice follow → Language*
+(English by default).
+
+**The microphone is chosen automatically.** Teleprompter starts with your
+system default if it's a real microphone — otherwise (docks often make an
+S/PDIF digital input the default, which only delivers silence) your USB
+webcam/headset mic, or the built-in one. While listening it watches all your
+mics: if the one in use hears nothing while another hears you talking, it
+switches over and tells you ("Switched to MX Brio — it can hear you").
+Digital inputs (S/PDIF, HDMI) aren't offered as microphones. If no mic hears
+anything for a few seconds, the drop-down says so; if it hears you but the
+words don't match the script, it suggests checking the language.
+
+You can also toggle voice follow with the 🎤 button in the drop-down's
+controls or **V**, and pause/resume listening with **Space**. Models you no
+longer need can be removed in Settings (🗑).
 
 ### Languages and models
 
@@ -149,15 +163,13 @@ and matched against the script with fuzzy word alignment adapted from
 Textream — tolerant of misrecognitions and ad-libs, forward-only, and able
 to re-find your place if you skip ahead. Nothing is sent anywhere.
 
-**Choosing the microphone**: *Settings → Voice follow → Microphone* lists
-your real inputs (speaker "Monitor of …" loopbacks are left out), with
-**System default** first — the default choice, following whatever GNOME's
-Sound settings call the default input. Pick a specific mic if your default
-isn't the one you speak into (docks and webcams often grab the default);
-use **Test** to see a live input level and check it hears you. The choice is
-remembered by the device's stable PulseAudio/PipeWire name, the list updates
-as you plug devices in and out, and if the chosen mic is unplugged voice
-follow falls back to the system default and says so.
+**Choosing the microphone yourself**: *Settings → Voice follow →
+Microphone* offers **Automatic (recommended)** (the default, showing which
+mic it picked), **System default**, and each real input (speaker "Monitor
+of …" loopbacks and digital inputs are left out). Use **Test** to see a live
+input level. A specific choice is remembered by the device's stable
+PulseAudio/PipeWire name; if it's unplugged, or turns out silent while
+another mic hears you, voice follow switches automatically and says so.
 
 Requirements: `sherpa-onnx` (bundled in the Flatpak; `pip install --user
 sherpa-onnx` for RPM/deb/source), GStreamer with `pulsesrc` (PipeWire's
@@ -196,8 +208,9 @@ Via the gear button in the header bar (written to
 - 3-second countdown on/off
 - Default speed in words per minute (same value as the editor's Speed slider)
 - Voice follow: on/off, language (35, searchable), speech model (recommended
-  or an alternative; status, download, remove), microphone (system default
-  or a specific input, with a live level test), spoken-word highlight colour
+  or an alternative; status, download, remove), microphone (automatic by
+  default, system default, or a specific input, with a live level test),
+  spoken-word highlight colour
 
 ## Development
 
@@ -246,7 +259,7 @@ To release: bump `version` in `pyproject.toml`, `Version` and `%changelog` in
 `packaging/teleprompter.spec`, and the `<release>` in the metainfo, then:
 
 ```bash
-git tag v0.4.0 && git push origin v0.4.0
+git tag v0.4.1 && git push origin v0.4.1
 ```
 
 ## Roadmap

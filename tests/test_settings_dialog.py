@@ -70,6 +70,8 @@ class FakeMicMonitor:
 
 
 class Mic:  # stands in for speech.microphones.Microphone (no GStreamer needed)
+    is_digital_input = False
+
     def __init__(self, id, name, is_default):
         self.id, self.name, self.is_default = id, name, is_default
 
@@ -91,14 +93,14 @@ def mic_labels(d):
 
 def test_microphone_list_starts_with_system_default(tmp_path, fake_mics):
     d, store = make_dialog(tmp_path)
-    assert mic_labels(d) == ["System default (Logi Dock Digital)", "Logi Dock Digital", "MX Brio"]
+    assert mic_labels(d)[1:] == ["System default (Logi Dock Digital)", "Logi Dock Digital", "MX Brio"]
     assert d.mic_row.get_selected() == 0
     assert store.get("microphone") == ""
 
 
 def test_choosing_a_microphone_saves_it(tmp_path, fake_mics):
     d, store = make_dialog(tmp_path)
-    d.mic_row.set_selected(2)
+    d.mic_row.set_selected(3)
     assert store.get("microphone") == "alsa_input.brio"
     assert SettingsStore(path=store.path).get("microphone") == "alsa_input.brio"
     d.mic_row.set_selected(0)
@@ -116,7 +118,7 @@ def test_saved_but_unplugged_microphone_is_kept(tmp_path, fake_mics):
 
 def test_hotplug_refreshes_the_list(tmp_path, fake_mics):
     d, store = make_dialog(tmp_path)
-    d.mic_row.set_selected(2)  # MX Brio
+    d.mic_row.set_selected(3)  # MX Brio
     fake_mics.mics.append(Mic("alsa_input.usb-yeti", "Yeti", False))
     d._mic_monitor.on_changed()
     assert "Yeti" in mic_labels(d)
@@ -128,7 +130,7 @@ def test_dialog_works_without_gstreamer(tmp_path, monkeypatch):
         raise ValueError("Namespace Gst not available")
     monkeypatch.setattr(SettingsDialog, "mic_monitor_factory", staticmethod(no_gst))
     d, store = make_dialog(tmp_path)
-    assert mic_labels(d) == ["System default"]
+    assert mic_labels(d) == ["Automatic"]
     assert "GStreamer" in d.test_row.get_subtitle()
     assert not d.test_button.get_sensitive()
 
@@ -199,3 +201,19 @@ def test_without_sherpa_installed_models_can_still_be_removed(tmp_path, no_model
     d, _ = make_dialog(tmp_path)
     assert "not installed" in d.model_row.get_subtitle()
     assert d.remove_button.get_visible() and not d.model_button.get_visible()
+
+
+def test_microphone_list_offers_automatic_first(tmp_path, fake_mics):
+    d, store = make_dialog(tmp_path)
+    labels = mic_labels(d)
+    assert labels[0].startswith("Automatic (recommended)")
+    assert labels[1] == "System default (Logi Dock Digital)"
+    d.mic_row.set_selected(1)
+    assert store.get("microphone") == "@default"
+
+
+def test_saved_digital_input_is_flagged_not_a_microphone(tmp_path, fake_mics):
+    store = SettingsStore(path=str(tmp_path / "s.ini"))
+    store.set("microphone", "alsa_input.usb-Logi_Dock.iec958-stereo")
+    d = SettingsDialog(store)
+    assert mic_labels(d)[-1].endswith("(not a microphone)")

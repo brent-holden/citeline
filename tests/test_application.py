@@ -216,6 +216,23 @@ def test_settings_dialog_speed_moves_slider(settings):
     run_app(settings, steps)
 
 
+def test_editor_voice_toggle_drives_the_dropdown(settings):
+    def steps(app):
+        app.start_prompter(SCRIPT)
+        yield 50
+        app.dropdown.voice._engine_check = lambda: "not in tests"  # never open a real mic
+        assert not app.editor.voice_toggle.get_active()
+        assert app.editor.editor_speed_scale.get_sensitive()
+        app.editor.voice_toggle.set_active(True)
+        assert settings.get("voice_follow") is True
+        assert app.dropdown.voice_mode
+        assert not app.editor.editor_speed_scale.get_sensitive()  # speed is irrelevant now
+        app.dropdown.mic_button.set_active(False)                  # flipped in the drop-down
+        assert not app.editor.voice_toggle.get_active()
+
+    run_app(settings, steps)
+
+
 def test_tray_click_with_nothing_loaded_opens_editor(settings):
     def steps(app):
         app.editor.set_visible(False)

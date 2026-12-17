@@ -1,7 +1,7 @@
 %global app_id io.github.brent_holden.Teleprompter
 
 Name:           teleprompter
-Version:        0.4.0
+Version:        0.4.1
 Release:        1%{?dist}
 Summary:        Scroll a script at your reading speed
 
@@ -78,6 +78,13 @@ appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/%{app_id}.meta
 %{_datadir}/icons/hicolor/symbolic/apps/%{app_id}-symbolic.svg
 
 %changelog
+* Thu Dec 17 2026 Brent Holden - 0.4.1-1
+- Voice follow is one click: a Follow my voice toggle next to Start
+- Automatic microphone (new default): skips S/PDIF/HDMI inputs, and while
+  listening switches to whichever mic actually hears you
+- Live mic meter in the drop-down; warnings when nothing is heard or the
+  words don't match the script (wrong language)
+
 * Thu Dec 17 2026 Brent Holden - 0.4.0-1
 - Voice follow in 35 languages: choose the language and speech model in
   Settings (dedicated models for de/fr/es/ru/zh/ko/ja, mixed zh+en, and a

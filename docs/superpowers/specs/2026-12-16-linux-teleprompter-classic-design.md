@@ -43,24 +43,28 @@ the core need.
 
 ## Approaches considered
 
-1. **Python + PySide6 (Qt 6)** — chosen. Pip-installable on macOS and Fedora, smooth scrolling,
-   fullscreen, painter transforms make mirroring trivial, and Python keeps the door open for
-   Whisper/Vosk speech recognition later.
-2. **GTK4 (Python/Rust)** — more Fedora-native, but GTK4 dropped always-on-top support and
-   macOS dev/testing is clunkier.
+1. **Python + GTK4 + libadwaita** — chosen (Brent wants a modern Adwaita interface). This is
+   GNOME's native design language and the most at-home look on Fedora. Caveat: GTK4 dropped
+   always-on-top (consistent with the Wayland caveat below) and macOS testing runs through
+   Homebrew's GTK rather than pip.
+2. **Python + PySide6 (Qt 6)** — easier cross-platform testing, but Qt widgets don't give the
+   Adwaita look Brent asked for.
 3. **Tauri/Electron web stack** — heavier packaging; browser speech APIs are uneven on Firefox,
    which hurts the later word-tracking goal.
 
-## How it gets made (builder's call, stated to Brent)
+## How it gets made
 
-- Python 3.9+ with PySide6 as the only runtime dependency
-- Single-window Qt app; scrolling implemented as pixel-offset animation driven by a QTimer on
-  the render thread of a custom widget (smooth sub-pixel scroll, not line jumps)
+- Python 3.9+ with PyGObject, GTK 4, and libadwaita as runtime dependencies
+   (Fedora: `python3-gobject gtk4 libadwaita`; macOS dev: `brew install pygobject gtk4 libadwaita`)
+- Adwaita-styled application: `Adw.Application` with an `Adw.ApplicationWindow`, header bar,
+   and an `Adw.PreferencesDialog`-backed settings view
+- Scrolling implemented as a custom GTK4 widget: Pango layout drawn in a `snapshot()` callback,
+   offset driven by the frame clock (smooth sub-pixel scroll, not line jumps)
 - Speed expressed in words/minute (displayed) mapped internally to pixels/second
-- Flip implemented via QPainter transform on the text widget
-- Settings via QSettings (native: `~/.config/…` on Linux)
-- Distribution v1: pip-installable project (`pipx install` friendly); Flatpak/RPM packaging is
-  out of scope for v1
+- Flip implemented via a snapshot transform on the custom widget
+- Settings persisted via `Gio.Settings`-backed keyfile (`~/.config/…` on Linux)
+- Distribution v1: plain Python project runnable from source; Flatpak/RPM packaging is
+   out of scope for v1
 
 ## Left to the builder
 

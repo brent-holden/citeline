@@ -44,6 +44,8 @@ class SettingsStore:
         try:
             if isinstance(default, bool):
                 return self._keyfile.get_boolean(_GROUP, key)
+            if isinstance(default, float):
+                return self._keyfile.get_double(_GROUP, key)
             if isinstance(default, int):
                 return self._keyfile.get_integer(_GROUP, key)
             return self._keyfile.get_string(_GROUP, key)
@@ -56,6 +58,8 @@ class SettingsStore:
         default = DEFAULTS[key]
         if isinstance(default, bool):
             self._keyfile.set_boolean(_GROUP, key, bool(value))
+        elif isinstance(default, float):
+            self._keyfile.set_double(_GROUP, key, float(value))
         elif isinstance(default, int):
             self._keyfile.set_integer(_GROUP, key, int(value))
         else:

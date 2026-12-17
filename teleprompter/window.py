@@ -14,6 +14,7 @@ from teleprompter.prompt_view import PromptView  # noqa: E402
 from teleprompter.script import Script, ScriptError  # noqa: E402
 from teleprompter.scroll_controller import ScrollController  # noqa: E402
 from teleprompter.settings import SettingsStore  # noqa: E402
+from teleprompter.settings_dialog import SettingsDialog  # noqa: E402
 
 WPM_STEP = 10
 COUNTDOWN_INTERVAL_MS = 100
@@ -78,6 +79,11 @@ class MainWindow(Adw.ApplicationWindow):
 
         self.header_title = Adw.WindowTitle(title="Teleprompter", subtitle="")
         bar.set_title_widget(self.header_title)
+
+        self.settings_button = Gtk.Button(icon_name="emblem-system-symbolic")
+        self.settings_button.set_tooltip_text("Settings")
+        self.settings_button.connect("clicked", lambda *_: self._on_settings_clicked())
+        bar.pack_end(self.settings_button)
 
         self.fullscreen_button = Gtk.Button(icon_name="view-fullscreen-symbolic")
         self.fullscreen_button.set_tooltip_text("Toggle fullscreen (F)")
@@ -394,6 +400,24 @@ class MainWindow(Adw.ApplicationWindow):
             self.unfullscreen()
             return True
         return False
+
+    # --- settings --------------------------------------------------------------------------
+
+    def _on_settings_clicked(self) -> None:
+        dialog = SettingsDialog(self.settings, on_change=self._on_setting_changed)
+        dialog.present(self)
+
+    def _on_setting_changed(self, key: str, value) -> None:
+        if self.prompt_view is None:
+            return
+        if key in ("font_family", "font_size", "line_spacing"):
+            self.prompt_view.apply_typography(
+                self.settings.get("font_family"),
+                self.settings.get("font_size"),
+                self.settings.get("line_spacing"),
+            )
+        elif key == "text_color":
+            self.prompt_view.set_text_color(self._parse_color(value))
 
     # --- open file ------------------------------------------------------------------------
 

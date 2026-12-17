@@ -324,6 +324,7 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.remove_button.set_visible(False)
         if problem:
             self.model_row.set_subtitle(problem)
+            self.remove_button.set_visible(installed)  # freeing disk always works
         elif downloading is not None or Download.running(spec):
             self.model_row.set_subtitle(f"Downloading… {downloading or ''}")
         elif installed:

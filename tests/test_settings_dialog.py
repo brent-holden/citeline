@@ -177,8 +177,9 @@ def test_language_list_covers_every_supported_language(tmp_path, no_models):
     assert "Italiano (Italian)" in combo_labels(d.language_row)
 
 
-def test_installed_model_shows_check_and_can_be_removed(tmp_path, no_models):
-    from teleprompter.speech import model
+def test_installed_model_shows_check_and_can_be_removed(tmp_path, no_models, monkeypatch):
+    from teleprompter.speech import engine, model
+    monkeypatch.setattr(engine, "engine_available", lambda: None)  # as if sherpa-onnx is installed
     from tests.test_speech_model import fake_archive
     model.install_from_archive(model.ENGLISH_20M, fake_archive(model.ENGLISH_20M))
     d, _ = make_dialog(tmp_path)
@@ -188,3 +189,13 @@ def test_installed_model_shows_check_and_can_be_removed(tmp_path, no_models):
     assert not model.is_installed(model.ENGLISH_20M)
     assert not combo_labels(d.model_choice_row)[0].endswith("✓")
     assert d.model_button.get_visible()
+
+
+def test_without_sherpa_installed_models_can_still_be_removed(tmp_path, no_models, monkeypatch):
+    from teleprompter.speech import engine, model
+    from tests.test_speech_model import fake_archive
+    monkeypatch.setattr(engine, "engine_available", lambda: "sherpa-onnx is not installed")
+    model.install_from_archive(model.ENGLISH_20M, fake_archive(model.ENGLISH_20M))
+    d, _ = make_dialog(tmp_path)
+    assert "not installed" in d.model_row.get_subtitle()
+    assert d.remove_button.get_visible() and not d.model_button.get_visible()

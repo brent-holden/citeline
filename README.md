@@ -124,6 +124,16 @@ and matched against the script with fuzzy word alignment adapted from
 Textream — tolerant of misrecognitions and ad-libs, forward-only, and able
 to re-find your place if you skip ahead. Nothing is sent anywhere.
 
+**Choosing the microphone**: *Settings → Voice follow → Microphone* lists
+your real inputs (speaker "Monitor of …" loopbacks are left out), with
+**System default** first — the default choice, following whatever GNOME's
+Sound settings call the default input. Pick a specific mic if your default
+isn't the one you speak into (docks and webcams often grab the default);
+use **Test** to see a live input level and check it hears you. The choice is
+remembered by the device's stable PulseAudio/PipeWire name, the list updates
+as you plug devices in and out, and if the chosen mic is unplugged voice
+follow falls back to the system default and says so.
+
 Requirements: `sherpa-onnx` (bundled in the Flatpak; `pip install --user
 sherpa-onnx` for RPM/deb/source), GStreamer with `pulsesrc` (PipeWire's
 PulseAudio server provides it on Fedora). If something's missing, the
@@ -160,8 +170,9 @@ Via the gear button in the header bar (written to
   window; drop-down width, height and font size
 - 3-second countdown on/off
 - Default speed in words per minute (same value as the editor's Speed slider)
-- Voice follow (English only): on/off, spoken-word highlight colour, and the
-  speech model (status and download)
+- Voice follow (English only): on/off, microphone (system default or a
+  specific input, with a live level test), spoken-word highlight colour, and
+  the speech model (status and download)
 
 ## Development
 

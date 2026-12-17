@@ -272,3 +272,49 @@ def test_settings_turn_voice_on(dropdown):
     dropdown.settings.set("voice_follow", True)
     dropdown.apply_settings()
     assert dropdown.voice_mode
+
+
+# --- microphone selection ------------------------------------------------------------------
+
+def test_listener_uses_the_chosen_microphone():
+    view, controller = make_view()
+    voice = vf.VoiceFollow(view, controller, listener_factory=FakeListener, engine_check=lambda: None,
+                           microphone="alsa_input.usb-brio",
+                           source_resolver=lambda m: (f"pulsesrc device={m}" if m else "pulsesrc", None))
+    voice.start()
+    assert FakeListener.instances[0].source == "pulsesrc device=alsa_input.usb-brio"
+
+
+def test_switching_microphone_while_listening_restarts_on_the_new_one():
+    view, controller = make_view()
+    voice = vf.VoiceFollow(view, controller, listener_factory=FakeListener, engine_check=lambda: None,
+                           source_resolver=lambda m: (f"pulsesrc device={m}" if m else "pulsesrc", None))
+    voice.start()
+    listener = FakeListener.instances[0]
+    assert listener.source == "pulsesrc"
+    voice.set_microphone("alsa_input.usb-brio")
+    assert listener.listening and listener.source == "pulsesrc device=alsa_input.usb-brio"
+    assert voice.listening
+
+
+def test_unplugged_microphone_falls_back_with_a_notice():
+    view, controller = make_view()
+    statuses = []
+    voice = vf.VoiceFollow(view, controller, on_status=lambda s, d: statuses.append((s, d)),
+                           listener_factory=FakeListener, engine_check=lambda: None,
+                           microphone="alsa_input.gone",
+                           source_resolver=lambda m: ("pulsesrc", "The selected microphone isn't connected"))
+    voice.start()
+    assert FakeListener.instances[0].source == "pulsesrc"
+    assert statuses[-1] == (vf.LISTENING, "The selected microphone isn't connected")
+
+
+def test_dropdown_shows_fallback_notice_and_follows_settings(dropdown):
+    dropdown.voice._resolve = lambda m: ("pulsesrc", "The selected microphone isn't connected")
+    dropdown.settings.set("microphone", "alsa_input.gone")
+    dropdown.apply_settings()
+    assert dropdown.voice.microphone == "alsa_input.gone"
+    dropdown.mic_button.set_active(True)
+    dropdown.toggle_playback()
+    assert dropdown.status_label.get_visible()
+    assert "isn't connected" in dropdown.status_label.get_text()

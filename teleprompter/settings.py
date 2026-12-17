@@ -22,6 +22,8 @@ DEFAULTS: dict = {
     # Voice follow (drop-down only). English only today.
     "voice_follow": False,
     "voice_language": "en",
+    # PulseAudio/PipeWire source name of the microphone; "" = system default
+    "microphone": "",
     "highlight_color": "#ffc94d",
 }
 

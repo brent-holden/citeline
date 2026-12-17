@@ -82,6 +82,8 @@ appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/%{app_id}.meta
 - Voice follow (English only): the drop-down listens to the microphone,
   highlights words as they're said and scrolls to keep up; offline
   recognition with sherpa-onnx, model downloaded on first use
+- Choose the microphone in Settings (system default or a specific input),
+  with a live input-level test
 - Speed slider in the editor, synced live with the prompter
 
 * Thu Dec 17 2026 Brent Holden - 0.2.0-1

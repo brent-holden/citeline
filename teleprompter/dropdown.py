@@ -22,6 +22,8 @@ from teleprompter.overlay import SLIDE_MS, X11, drop_position, slide_y  # noqa: 
 from teleprompter.prompt_view import PromptView  # noqa: E402
 from teleprompter.script import Script  # noqa: E402
 from teleprompter.scroll_controller import ScrollController  # noqa: E402
+from teleprompter import voice_follow  # noqa: E402
+from teleprompter.voice_follow import VoiceFollow  # noqa: E402
 
 WPM_STEP = 10
 COUNTDOWN_INTERVAL_MS = 100
@@ -42,6 +44,10 @@ window.teleprompter-dropdown { background: transparent; }
 }
 .teleprompter-panel .dropdown-countdown {
   font-size: 54pt; font-weight: 800; color: white;
+}
+.teleprompter-panel .dropdown-status {
+  background: rgba(30,30,36,0.92); color: white;
+  border-radius: 10px; padding: 4px 10px; font-size: 10pt;
 }
 """
 
@@ -77,6 +83,7 @@ class DropdownWindow(Gtk.Window):
         self._pos = None
         self.on_state_changed = None  # callback(window), e.g. to update the tray menu
         self.on_speed_changed = None  # callback(wpm) when the user changes speed here
+        self.on_voice_changed = None  # callback(enabled) when the mic toggle is flipped here
 
         self.add_css_class("teleprompter-dropdown")
         self.set_title("Teleprompter")
@@ -103,6 +110,14 @@ class DropdownWindow(Gtk.Window):
         self.prompt_view.set_vexpand(True)
         self.prompt_view.connect("jump-requested", self._on_jump)
         self.prompt_view.add_tick_callback(self._on_frame, None)
+        highlight = Gdk.RGBA()
+        highlight.parse(settings.get("highlight_color"))
+        self.prompt_view.set_highlight_color(highlight)
+
+        self.voice = VoiceFollow(
+            self.prompt_view, self.controller, on_status=self._on_voice_status,
+            language=settings.get("voice_language"),
+        )
 
         self._build_controls()
 
@@ -115,6 +130,14 @@ class DropdownWindow(Gtk.Window):
         overlay.set_child(self.prompt_view)
         overlay.add_overlay(self.controls_revealer)
         overlay.add_overlay(self.countdown_label)
+        self.status_label = Gtk.Label(halign=Gtk.Align.CENTER, valign=Gtk.Align.START)
+        self.status_label.add_css_class("dropdown-status")
+        self.status_label.set_margin_top(8)
+        self.status_label.set_wrap(True)
+        self.status_label.set_max_width_chars(60)
+        self.status_label.set_can_target(False)
+        self.status_label.set_visible(False)
+        overlay.add_overlay(self.status_label)
         overlay.add_css_class("teleprompter-panel")
         overlay.set_overflow(Gtk.Overflow.HIDDEN)  # clip to the rounded corners
         self.set_child(overlay)
@@ -126,6 +149,7 @@ class DropdownWindow(Gtk.Window):
         self._build_shortcuts()
         self.apply_size()
         self.connect("close-request", self._on_close_request)
+        self._sync_voice_controls()
 
     # --- construction -------------------------------------------------------------
 
@@ -133,10 +157,14 @@ class DropdownWindow(Gtk.Window):
         self.play_button = Gtk.Button(icon_name="media-playback-start-symbolic")
         self.play_button.set_tooltip_text("Play/Pause (Space)")
         self.play_button.connect("clicked", lambda *_: self.toggle_playback())
-        slower = Gtk.Button(icon_name="go-down-symbolic", tooltip_text="Slower (Down)")
+        slower = self.slower_button = Gtk.Button(icon_name="go-down-symbolic", tooltip_text="Slower (Down)")
         slower.connect("clicked", lambda *_: self.change_speed(-WPM_STEP))
-        faster = Gtk.Button(icon_name="go-up-symbolic", tooltip_text="Faster (Up)")
+        faster = self.faster_button = Gtk.Button(icon_name="go-up-symbolic", tooltip_text="Faster (Up)")
         faster.connect("clicked", lambda *_: self.change_speed(+WPM_STEP))
+        self.mic_button = Gtk.ToggleButton(icon_name="audio-input-microphone-symbolic")
+        self.mic_button.set_tooltip_text("Follow my voice — English only (V)")
+        self.mic_button.set_active(self.settings.get("voice_follow"))
+        self.mic_button.connect("toggled", self._on_mic_toggled)
         restart = Gtk.Button(icon_name="media-skip-backward-symbolic", tooltip_text="Back to start")
         restart.connect("clicked", lambda *_: self.restart())
         close = Gtk.Button(icon_name="window-close-symbolic", tooltip_text="Hide (Esc)")
@@ -147,8 +175,8 @@ class DropdownWindow(Gtk.Window):
         box = Gtk.Box(spacing=4, halign=Gtk.Align.CENTER, valign=Gtk.Align.END)
         box.set_margin_bottom(10)
         box.add_css_class("dropdown-controls")
-        for child in (restart, slower, self.play_button, faster, self.wpm_label, close):
-            if isinstance(child, Gtk.Button):
+        for child in (restart, slower, self.play_button, faster, self.wpm_label, self.mic_button, close):
+            if isinstance(child, (Gtk.Button, Gtk.ToggleButton)):
                 child.add_css_class("flat")
                 child.add_css_class("circular")
             box.append(child)
@@ -174,6 +202,7 @@ class DropdownWindow(Gtk.Window):
         add("Up", lambda: self.change_speed(+WPM_STEP))
         add("Down", lambda: self.change_speed(-WPM_STEP))
         add("Escape", self.slide_up)
+        add("v", lambda: self.mic_button.set_active(not self.mic_button.get_active()))
         self.add_controller(sc)
 
     # --- script / settings ----------------------------------------------------------
@@ -189,6 +218,7 @@ class DropdownWindow(Gtk.Window):
             self.settings.get("line_spacing"),
         )
         self.controller.jump_to_fraction(0.0)
+        self.voice.set_script(script.text)
         self._update_play_icon()
 
     def apply_settings(self) -> None:
@@ -204,6 +234,11 @@ class DropdownWindow(Gtk.Window):
         self.prompt_view.apply_flip(
             self.settings.get("flip_horizontal"), self.settings.get("flip_vertical")
         )
+        highlight = Gdk.RGBA()
+        highlight.parse(self.settings.get("highlight_color"))
+        self.prompt_view.set_highlight_color(highlight)
+        if self.mic_button.get_active() != self.settings.get("voice_follow"):
+            self.mic_button.set_active(self.settings.get("voice_follow"))
         self.apply_size()
 
     def apply_size(self) -> None:
@@ -214,7 +249,87 @@ class DropdownWindow(Gtk.Window):
 
     # --- playback ----------------------------------------------------------------------
 
+    # --- voice follow --------------------------------------------------------------------
+
+    @property
+    def voice_mode(self) -> bool:
+        return self.mic_button.get_active()
+
+    @property
+    def is_running(self) -> bool:
+        """Scrolling, counting down, or listening."""
+        return self.controller.is_playing or self.countdown_active or self.voice.listening
+
+    def set_voice_mode(self, enabled: bool) -> None:
+        """Turn voice follow on/off (from outside, e.g. Settings)."""
+        if self.mic_button.get_active() != enabled:
+            self.mic_button.set_active(enabled)
+
+    def _on_mic_toggled(self, button) -> None:
+        enabled = button.get_active()
+        was_running = self.is_running
+        if enabled:
+            self._cancel_countdown()
+            self.controller.pause()
+            if was_running:
+                self.voice.start()
+            else:
+                self.voice._set(voice_follow.PAUSED)
+        else:
+            self.voice.disable()
+            if was_running:
+                self._play()
+        if self.settings.get("voice_follow") != enabled:
+            self.settings.set("voice_follow", enabled)
+            self.settings.save()
+            if self.on_voice_changed:
+                self.on_voice_changed(enabled)
+        self._sync_voice_controls()
+        self._update_play_icon()
+        self._notify()
+
+    def _sync_voice_controls(self) -> None:
+        voice = self.voice_mode
+        self.slower_button.set_visible(not voice)
+        self.faster_button.set_visible(not voice)
+        self.wpm_label.set_text(self._voice_text() if voice else self._wpm_text())
+
+    def _voice_text(self) -> str:
+        return {
+            voice_follow.LISTENING: "Listening",
+            voice_follow.LOADING: "Starting…",
+            voice_follow.DOWNLOADING: f"Model {self.voice.detail}",
+            voice_follow.ERROR: "Mic off",
+        }.get(self.voice.state, "Voice")
+
+    def _on_voice_status(self, state: str, detail: str) -> None:
+        if state == voice_follow.ERROR:
+            self.status_label.set_text(detail)
+            self.status_label.set_visible(True)
+            self.controls_revealer.set_reveal_child(True)
+        elif state == voice_follow.DOWNLOADING:
+            self.status_label.set_text(
+                f"Downloading the English speech model ({self.voice.spec.download_mb} MB)… {detail}")
+            self.status_label.set_visible(True)
+        else:
+            self.status_label.set_visible(False)
+        if self.voice_mode:
+            self.wpm_label.set_text(self._voice_text())
+        self._update_play_icon()
+        self._notify()
+
+    # --- playback ----------------------------------------------------------------------
+
     def toggle_playback(self) -> None:
+        if self.voice_mode:
+            self.voice.toggle()
+            if self.voice.listening:
+                self.controls_revealer.set_reveal_child(False)
+            else:
+                self.controls_revealer.set_reveal_child(True)
+            self._update_play_icon()
+            self._notify()
+            return
         if self.controller.is_playing or self.countdown_active:
             self._cancel_countdown()
             self.controller.pause()
@@ -229,11 +344,12 @@ class DropdownWindow(Gtk.Window):
     def start(self) -> None:
         """Slide down (if needed) and begin playback, with countdown if enabled."""
         self.slide_down()
-        if not self.controller.is_playing and not self.countdown_active:
+        if not self.is_running:
             self.toggle_playback()
 
     def restart(self) -> None:
         self.controller.jump_to_fraction(0.0)
+        self.voice.restart()
         self.prompt_view.queue_draw()
 
     def change_speed(self, delta: float) -> None:
@@ -287,25 +403,28 @@ class DropdownWindow(Gtk.Window):
         self.prompt_view.set_opacity(1.0)
 
     def _update_play_icon(self) -> None:
-        playing = self.controller.is_playing or self.countdown_active
+        playing = self.is_running
         self.play_button.set_icon_name(
             "media-playback-pause-symbolic" if playing else "media-playback-start-symbolic"
         )
 
     def _maybe_hide_controls(self) -> None:
-        if self.controller.is_playing:
+        if self.controller.is_playing or self.voice.listening:
             self.controls_revealer.set_reveal_child(False)
 
     def _on_jump(self, view, fraction: float) -> None:
         self.controller.jump_to_fraction(fraction)
+        if self.voice_mode:
+            self.voice.jump_to_fraction(fraction)
         view.queue_draw()
 
     def _on_frame(self, widget, clock, _data) -> bool:
         now = clock.get_frame_time()
-        if self._last_frame_us is not None:
-            self.controller.tick(min((now - self._last_frame_us) / 1e6, 0.25))
+        dt = min((now - self._last_frame_us) / 1e6, 0.25) if self._last_frame_us is not None else 0.0
         self._last_frame_us = now
-        if self.controller.is_playing:
+        self.controller.tick(dt)
+        moved = self.voice_mode and self.voice.tick(dt)
+        if self.controller.is_playing or moved:
             widget.queue_draw()
         return GLib.SOURCE_CONTINUE
 
@@ -335,6 +454,7 @@ class DropdownWindow(Gtk.Window):
         # Hidden means paused: reopening resumes where you left off.
         self._cancel_countdown()
         self.controller.pause()
+        self.voice.stop()
         self._update_play_icon()
         if self._xid is None:
             self.set_visible(False)

@@ -22,16 +22,33 @@ jobs:
             python3-gobject gobject-introspection gtk4 libadwaita python3-pytest git \
             xorg-x11-server-Xvfb xorg-x11-xauth google-noto-sans-fonts \
             mesa-libGLES mesa-libEGL mesa-dri-drivers dbus-daemon dbus-tools \
-            desktop-file-utils libappstream-glib
+            desktop-file-utils libappstream-glib \
+            python3-pip gstreamer1 gstreamer1-plugins-base gstreamer1-plugins-good bzip2
           dbus-uuidgen > /etc/machine-id
+          # Voice follow's recogniser isn't packaged for Fedora; tests use the PyPI wheel
+          python3 -m pip install sherpa-onnx
       - uses: actions/checkout@v7
+      # The English speech model + sample clips, for the real-recognition tests
+      - name: Cache speech test model
+        id: model-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/test-models
+          key: speech-model-sherpa-onnx-streaming-zipformer-en-20M-2023-02-17
+      - name: Download speech test model
+        if: steps.model-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/test-models
+          curl -sSLf https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17.tar.bz2 \
+            | tar xj -C ~/test-models
       - name: Tests (headless core + GTK tests under Xvfb; any skip fails)
         env:
           GTK_A11Y: none
         run: |
+          export TELEPROMPTER_TEST_MODELS=~/test-models
           set -o pipefail
           dbus-run-session -- xvfb-run -a python3 -m pytest -v -rs | tee /tmp/pytest.txt
-          # a skip here means Xvfb/GTK didn't come up and GTK tests never ran
+          # a skip means Xvfb/GTK didn't come up, or the speech engine/model is missing
           ! grep -q "SKIPPED" /tmp/pytest.txt
       - name: Validate desktop entry and appstream metadata
         run: |

@@ -68,3 +68,20 @@ Prototype results on a 57-word script:
 6. Packaging: vendor the sherpa-onnx wheels (RPM/deb/Flatpak — none of the
    distros package it); Flatpak needs `--socket=pulseaudio` (no mic portal
    exists yet), use `pulsesrc`, not `pipewiresrc`.
+
+## Status (v0.3.0): implemented — English only
+
+Shipped as "voice follow" in the drop-down: `teleprompter/speech/`
+(matcher, model registry/downloader, sherpa-onnx engine, GStreamer listener)
+and `teleprompter/voice_follow.py`. **English only**: the one registered
+model is English. `ModelSpec.language` / `model_for(language)` and the
+`voice_language` setting exist so other languages can be added by
+registering models (sherpa-onnx has streaming models for e.g. Chinese,
+French, German, Korean, and bilingual zh-en); the matcher's normalisation is
+already Unicode-aware, but languages without spaces between words (Chinese,
+Japanese) will need character-level matching.
+
+Deviations from the plan: no hotwords (greedy search is accurate enough on
+the test clips; hotwords need modified beam search); the highlight colours
+spoken words rather than dimming them, per the request to "highlight them as
+I continue speaking". The in-window prompter doesn't support voice follow.

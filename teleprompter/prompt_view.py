@@ -19,6 +19,11 @@ MARGIN_FRACTION = 0.05
 BACKGROUND = Gdk.RGBA()
 BACKGROUND.parse("#0b0b0f")
 
+# Voice follow: spoken words take the highlight colour at this opacity; the
+# most recent one is drawn at full strength and underlined. (Colour/underline
+# only — never weight — so highlighting doesn't re-wrap the text.)
+SPOKEN_ALPHA = 0.6
+
 
 def _point(x: float, y: float) -> Graphene.Point:
     # Graphene.Point(x=..., y=...) silently ignores its keyword arguments
@@ -56,6 +61,10 @@ class PromptView(Gtk.Widget):
         self.flip_vertical = bool(flip_vertical)
         self.text_color = Gdk.RGBA()
         self.text_color.parse("#ffffff")
+        self.highlight_color = Gdk.RGBA()
+        self.highlight_color.parse("#ffc94d")
+        self._spoken_end = 0          # byte offset: text before this has been said
+        self._current = None          # (start, end) bytes of the latest spoken word
 
         self._font_family = font_family
         self._font_size = int(font_size)
@@ -91,6 +100,48 @@ class PromptView(Gtk.Widget):
         self.text_color = color
         self.queue_draw()
 
+    def set_highlight_color(self, color: Gdk.RGBA) -> None:
+        self.highlight_color = color
+        self._apply_attributes()
+
+    def set_spoken(self, spoken_end: int, current: tuple[int, int] | None = None) -> None:
+        """Highlight script bytes [0, spoken_end); current = latest word's range."""
+        spoken_end = max(0, int(spoken_end))
+        if (spoken_end, current) == (self._spoken_end, self._current):
+            return
+        self._spoken_end = spoken_end
+        self._current = current
+        self._apply_attributes()
+
+    @property
+    def spoken_end(self) -> int:
+        return self._spoken_end
+
+    def _apply_attributes(self) -> None:
+        if self._layout is not None:
+            self._layout.set_attributes(self._attributes())
+        self.queue_draw()
+
+    def _attributes(self) -> Pango.AttrList | None:
+        if self._spoken_end <= 0:
+            return None
+        attrs = Pango.AttrList()
+        c = self.highlight_color
+
+        def span(attr, start, end):
+            attr.start_index, attr.end_index = start, end
+            attrs.insert(attr)
+
+        rgb = [int(round(v * 65535)) for v in (c.red, c.green, c.blue)]
+        span(Pango.attr_foreground_new(*rgb), 0, self._spoken_end)
+        if self._current is not None:
+            start, end = self._current
+            span(Pango.attr_foreground_alpha_new(int(SPOKEN_ALPHA * 65535)), 0, start)
+            span(Pango.attr_underline_new(Pango.Underline.SINGLE), start, end)
+        else:
+            span(Pango.attr_foreground_alpha_new(int(SPOKEN_ALPHA * 65535)), 0, self._spoken_end)
+        return attrs
+
     # --- layout --------------------------------------------------------------
 
     def _font_description(self) -> Pango.FontDescription:
@@ -108,6 +159,7 @@ class PromptView(Gtk.Widget):
         layout.set_font_description(self._font_description())
         layout.set_width(width_px * Pango.SCALE)
         layout.set_line_spacing(self._line_spacing)
+        layout.set_attributes(self._attributes())
         self._layout = layout
         self._layout_width = width_px
         self._layout_height = layout.get_pixel_size().height
@@ -131,6 +183,23 @@ class PromptView(Gtk.Widget):
         text_y = y - PAD_FRACTION * height + self.controller.position_px
         fraction = text_y / total
         return max(0.0, min(1.0, fraction))
+
+    def line_top_px(self, byte_index: int) -> float | None:
+        """Top y (text coordinates) of the line holding byte_index, once laid out."""
+        if self._layout is None:
+            return None
+        byte_index = max(0, min(byte_index, len(self.script.text.encode())))
+        rect = self._layout.index_to_pos(byte_index)
+        return rect.y / Pango.SCALE
+
+    def byte_at_fraction(self, fraction: float) -> int:
+        """Byte offset at the start of the line at fraction of the script height."""
+        layout = self._layout
+        if layout is None:
+            return 0
+        y = int(max(0.0, min(1.0, fraction)) * self._layout_height * Pango.SCALE)
+        _inside, index, _trailing = layout.xy_to_index(0, y)
+        return index
 
     def text_width_for(self, width: float) -> int:
         """Wrap width for the text inside a viewport of the given width."""

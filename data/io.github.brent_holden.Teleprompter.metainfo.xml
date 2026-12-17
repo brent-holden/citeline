@@ -13,6 +13,11 @@
       with the slider or the arrow keys.
     </p>
     <p>
+      Voice follow (English only) listens through your microphone, highlights
+      each word as you say it, and scrolls to keep up with you. Speech is
+      recognised offline on your computer; audio never leaves it.
+    </p>
+    <p>
       Includes fullscreen mode, a 3-second countdown before scrolling
       starts, click-to-jump within the script, and horizontal/vertical
       flip for beam-splitter mirror rigs. Typography (font family, size,
@@ -25,6 +30,13 @@
   <developer_name>Brent Holden</developer_name>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.3.0" date="2026-12-17">
+      <description>
+        <p>Voice follow (English only): the prompter listens to you, highlights
+        each word as you say it and scrolls to keep up. Speech is recognised
+        offline on your computer. Also adds a speed slider to the editor.</p>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-12-17">
       <description>
         <p>Lives in the system tray, and the prompter drops down from the top of

@@ -13,8 +13,19 @@ from gi.repository import Adw, Gdk, Gtk, Pango, PangoCairo  # noqa: E402
 from teleprompter.settings import SettingsStore  # noqa: E402
 
 
+GSTREAMER_MISSING = "Needs GStreamer (gir1.2-gstreamer-1.0 / gstreamer1) to list microphones"
+
+
+def _default_mic_monitor(on_changed):
+    from teleprompter.speech.microphones import MicrophoneMonitor
+    return MicrophoneMonitor(on_changed=on_changed)
+
+
 class SettingsDialog(Adw.PreferencesDialog):
     """Write-through settings dialog: every change is saved immediately."""
+
+    # Swappable for tests; raises ImportError/ValueError without GStreamer.
+    mic_monitor_factory = staticmethod(_default_mic_monitor)
 
     def __init__(
         self,
@@ -126,6 +137,27 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.voice_switch.connect("notify::active", lambda *_: self._changed("voice_follow"))
         voice.add(self._row("Follow my voice (English)", self.voice_switch))
 
+        # Microphone: "System default" first, then every real input.
+        self.mic_row = Adw.ComboRow(title="Microphone")
+        self._mic_ids: list[str] = []
+        self._mic_monitor = None
+        self._mic_updating = False
+        self.mic_row.connect("notify::selected", lambda *_: self._on_mic_selected())
+        voice.add(self.mic_row)
+
+        self.level_bar = Gtk.LevelBar(min_value=0, max_value=1, valign=Gtk.Align.CENTER, hexpand=True)
+        self.level_bar.set_size_request(160, -1)
+        self.test_button = Gtk.ToggleButton(label="Test", valign=Gtk.Align.CENTER)
+        self.test_button.connect("toggled", lambda b: self._toggle_mic_test(b.get_active()))
+        self._meter = None
+        test_row = Adw.ActionRow(title="Input level",
+                                 subtitle="Speak to check this microphone hears you")
+        test_row.add_suffix(self.level_bar)
+        test_row.add_suffix(self.test_button)
+        voice.add(test_row)
+        self._populate_microphones()
+        self.connect("closed", lambda *_: self._shutdown_audio())
+
         highlight = Gdk.RGBA()
         if not highlight.parse(store.get("highlight_color")):
             highlight.parse("#ffc94d")
@@ -140,6 +172,75 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.model_row.add_suffix(self.model_button)
         voice.add(self.model_row)
         self._refresh_model_row()
+
+    # --- microphone ------------------------------------------------------------
+
+    def _populate_microphones(self) -> None:
+        if self._mic_monitor is None:
+            try:
+                self._mic_monitor = self.mic_monitor_factory(self._populate_microphones)
+            except (ImportError, ValueError):  # no GStreamer typelib
+                self._mic_ids = [""]
+                self._mic_updating = True
+                self.mic_row.set_model(Gtk.StringList.new(["System default"]))
+                self._mic_updating = False
+                self.mic_row.set_subtitle(GSTREAMER_MISSING)
+                self.test_button.set_sensitive(False)
+                return False
+        mics = self._mic_monitor.list()
+        default = next((m for m in mics if m.is_default), None)
+        labels = [f"System default ({default.name})" if default else "System default"]
+        ids = [""]
+        for mic in mics:
+            labels.append(mic.name)
+            ids.append(mic.id)
+        current = self.store.get("microphone")
+        if current and current not in ids:  # saved mic is unplugged: keep showing it
+            labels.append(f"{current} (not connected)")
+            ids.append(current)
+        self._mic_updating = True
+        self.mic_row.set_model(Gtk.StringList.new(labels))
+        self.mic_row.set_selected(ids.index(current) if current in ids else 0)
+        self._mic_updating = False
+        self._mic_ids = ids
+        if not self._mic_monitor.available:
+            self.mic_row.set_subtitle("Microphone list unavailable (no PulseAudio/PipeWire)")
+        self._mic_monitor.start()  # hot-plug updates while the dialog is open
+        return False
+
+    def _on_mic_selected(self) -> None:
+        if self._mic_updating or not self._mic_ids:
+            return
+        self._changed("microphone")
+        if self.test_button.get_active():  # re-test on the newly chosen mic
+            self._toggle_mic_test(False)
+            self._toggle_mic_test(True)
+
+    def selected_microphone(self) -> str:
+        index = self.mic_row.get_selected()
+        return self._mic_ids[index] if 0 <= index < len(self._mic_ids) else ""
+
+    def _toggle_mic_test(self, on: bool) -> None:
+        from teleprompter.speech.microphones import LevelMeter
+
+        if self._meter is not None:
+            self._meter.stop()
+            self._meter = None
+        self.level_bar.set_value(0)
+        if on:
+            def failed(message):
+                self.test_button.set_active(False)
+                self.mic_row.set_subtitle(f"Couldn't open this microphone: {message}")
+
+            self._meter = LevelMeter(self.selected_microphone(), self.level_bar.set_value, failed)
+            self._meter.start()
+
+    def _shutdown_audio(self) -> None:
+        if self._meter is not None:
+            self._meter.stop()
+            self._meter = None
+        if self._mic_monitor is not None:
+            self._mic_monitor.stop()
 
     # --- speech model ----------------------------------------------------------
 
@@ -205,6 +306,7 @@ class SettingsDialog(Adw.PreferencesDialog):
             "dropdown_height": int(self.dropdown_height_spin.get_value()),
             "dropdown_font_size": int(self.dropdown_font_spin.get_value()),
             "voice_follow": self.voice_switch.get_active(),
+            "microphone": self.selected_microphone(),
             "highlight_color": self.highlight_button.get_rgba().to_string(),
         }[key]
         self.store.set(key, value)

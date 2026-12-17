@@ -34,7 +34,8 @@
       <description>
         <p>Voice follow (English only): the prompter listens to you, highlights
         each word as you say it and scrolls to keep up. Speech is recognised
-        offline on your computer. Also adds a speed slider to the editor.</p>
+        offline on your computer. Choose which microphone to use in Settings,
+        with a live level test. Also adds a speed slider to the editor.</p>
       </description>
     </release>
     <release version="0.2.0" date="2026-12-17">

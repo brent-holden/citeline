@@ -117,6 +117,7 @@ class DropdownWindow(Gtk.Window):
         self.voice = VoiceFollow(
             self.prompt_view, self.controller, on_status=self._on_voice_status,
             language=settings.get("voice_language"),
+            microphone=settings.get("microphone"),
         )
 
         self._build_controls()
@@ -237,6 +238,7 @@ class DropdownWindow(Gtk.Window):
         highlight = Gdk.RGBA()
         highlight.parse(self.settings.get("highlight_color"))
         self.prompt_view.set_highlight_color(highlight)
+        self.voice.set_microphone(self.settings.get("microphone"))
         if self.mic_button.get_active() != self.settings.get("voice_follow"):
             self.mic_button.set_active(self.settings.get("voice_follow"))
         self.apply_size()
@@ -246,8 +248,6 @@ class DropdownWindow(Gtk.Window):
         self.set_default_size(self.settings.get("dropdown_width"), self.settings.get("dropdown_height"))
         if self.state == SHOWN and self._xid is not None:
             GLib.idle_add(self._reposition)
-
-    # --- playback ----------------------------------------------------------------------
 
     # --- voice follow --------------------------------------------------------------------
 
@@ -311,6 +311,10 @@ class DropdownWindow(Gtk.Window):
             self.status_label.set_text(
                 f"Downloading the English speech model ({self.voice.spec.download_mb} MB)… {detail}")
             self.status_label.set_visible(True)
+        elif state == voice_follow.LISTENING and detail:
+            self.status_label.set_text(detail)  # e.g. fell back to the default mic
+            self.status_label.set_visible(True)
+            GLib.timeout_add_seconds(5, self._hide_notice, detail)
         else:
             self.status_label.set_visible(False)
         if self.voice_mode:
@@ -319,6 +323,11 @@ class DropdownWindow(Gtk.Window):
         self._notify()
 
     # --- playback ----------------------------------------------------------------------
+
+    def _hide_notice(self, text: str) -> bool:
+        if self.status_label.get_text() == text and self.voice.state == voice_follow.LISTENING:
+            self.status_label.set_visible(False)
+        return GLib.SOURCE_REMOVE
 
     def toggle_playback(self) -> None:
         if self.voice_mode:

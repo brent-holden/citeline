@@ -21,25 +21,47 @@ def _default_listener(spec, **callbacks):
     return Listener(spec, **callbacks)
 
 
+GSTREAMER_MISSING = ("GStreamer isn't installed (needed for the microphone): install "
+                     "gstreamer1-plugins-good, or gir1.2-gstreamer-1.0 and gstreamer1.0-pulseaudio")
+
+
+def _default_resolver(mic_id):
+    try:
+        from teleprompter.speech.microphones import resolve
+    except (ImportError, ValueError):
+        return "pulsesrc", None
+    return resolve(mic_id)
+
+
 def _default_engine_check():
     from teleprompter.speech.engine import engine_available
-    from teleprompter.speech.listener import capture_available
-    return engine_available() or capture_available()
+    problem = engine_available()
+    if problem:
+        return problem
+    try:
+        from teleprompter.speech.listener import capture_available
+    except (ImportError, ValueError):  # gi: "Namespace Gst not available"
+        return GSTREAMER_MISSING
+    return capture_available()
 
 
 class VoiceFollow:
     def __init__(self, prompt_view, controller, on_status=None, language: str = "en",
-                 listener_factory=_default_listener, engine_check=_default_engine_check) -> None:
+                 listener_factory=_default_listener, engine_check=_default_engine_check,
+                 microphone: str = "", source_resolver=_default_resolver) -> None:
         self.view = prompt_view
         self.controller = controller
         self.on_status = on_status
         self.spec = model_for(language)
         self._listener_factory = listener_factory
         self._engine_check = engine_check
+        self._resolve = source_resolver
+        self.microphone = microphone  # PulseAudio source name; "" = system default
         self._listener = None
         self.matcher = Matcher(prompt_view.script.text)
         self.state = OFF
         self.detail = ""
+        self._notice = None
         self._want_listen = False
 
     # --- public ----------------------------------------------------------------------
@@ -74,10 +96,21 @@ class VoiceFollow:
                 on_transcript=self._on_transcript,
                 on_utterance_end=self.matcher_new_utterance,
                 on_error=self._on_listener_error,
-                on_ready=lambda: self._set(LISTENING),
+                on_ready=lambda: self._set(LISTENING, self._notice or ""),
             )
+        source, self._notice = self._resolve(self.microphone)
+        self._listener.source = source
         self._set(LOADING)
         self._listener.start()  # calls on_ready -> LISTENING once audio flows
+
+    def set_microphone(self, mic_id: str) -> None:
+        """Switch microphones; if listening, carry on with the new one."""
+        if mic_id == self.microphone:
+            return
+        self.microphone = mic_id
+        if self._want_listen and self._listener is not None:
+            self._listener.stop()
+            self.start()
 
     def stop(self) -> None:
         self._want_listen = False

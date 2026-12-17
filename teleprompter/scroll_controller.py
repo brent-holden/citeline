@@ -54,6 +54,10 @@ class ScrollController:
     def is_playing(self) -> bool:
         return self._is_playing
 
+    @property
+    def word_count(self) -> int:
+        return self._word_count
+
     # --- mutations --------------------------------------------------------
 
     def set_speed(self, wpm: float) -> None:

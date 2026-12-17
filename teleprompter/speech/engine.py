@@ -5,7 +5,7 @@ import glob
 import os
 import sys
 
-from teleprompter.speech.model import ModelSpec, model_path
+from teleprompter.speech.model import CTC, KALDI, TRANSDUCER, ModelSpec, model_path
 
 SAMPLE_RATE = 16000
 
@@ -67,27 +67,43 @@ class Recognizer:
     Not thread-safe: use it from one thread at a time.
     """
 
-    def __init__(self, spec: ModelSpec, threads: int = 1) -> None:
+    def __init__(self, spec: ModelSpec, language: str = "", threads: int | None = None) -> None:
         sherpa = load_sherpa()
         root = model_path(spec)
-        self._rec = sherpa.OnlineRecognizer.from_transducer(
-            tokens=os.path.join(root, spec.tokens),
-            encoder=os.path.join(root, spec.encoder),
-            decoder=os.path.join(root, spec.decoder),
-            joiner=os.path.join(root, spec.joiner),
-            num_threads=threads,
-            sample_rate=SAMPLE_RATE,
-            feature_dim=80,
-            decoding_method="greedy_search",
+        path = {role: os.path.join(root, rel) for role, rel in spec.files.items()}
+        common = dict(
+            num_threads=threads or spec.threads,
             enable_endpoint_detection=True,
             # An utterance ends after this much silence; matching then
             # re-anchors, which keeps transcripts (and alignment work) short.
             rule2_min_trailing_silence=0.8,
         )
-        self._stream = self._rec.create_stream()
+        if spec.kind == TRANSDUCER:
+            self._rec = sherpa.OnlineRecognizer.from_transducer(
+                tokens=path["tokens"], encoder=path["encoder"], decoder=path["decoder"],
+                joiner=path["joiner"], sample_rate=SAMPLE_RATE, feature_dim=80,
+                decoding_method="greedy_search", **common)
+        elif spec.kind == CTC:
+            self._rec = sherpa.OnlineRecognizer.from_zipformer2_ctc(
+                tokens=path["tokens"], model=path["model"], sample_rate=SAMPLE_RATE,
+                feature_dim=80, **common)
+        elif spec.kind == KALDI:
+            self._rec = sherpa.OnlineRecognizer.from_kaldi(model_dir=root, **common)
+        else:
+            raise ValueError(f"unknown model kind {spec.kind!r}")
+        self._language = language if spec.language_option else ""
+        self._stream = self._new_stream()
 
-    def feed(self, samples) -> tuple[str, bool]:
-        self._stream.accept_waveform(SAMPLE_RATE, samples)
+    def _new_stream(self):
+        stream = self._rec.create_stream()
+        if self._language:
+            # Multilingual models guess the language otherwise, and guess
+            # wrong at the start of an utterance.
+            stream.set_option("language", self._language)
+        return stream
+
+    def feed(self, samples, sample_rate: int = SAMPLE_RATE) -> tuple[str, bool]:
+        self._stream.accept_waveform(sample_rate, samples)
         while self._rec.is_ready(self._stream):
             self._rec.decode_stream(self._stream)
         text = self._rec.get_result(self._stream)

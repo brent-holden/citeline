@@ -19,9 +19,10 @@ DEFAULTS: dict = {
     "dropdown_width": 720,
     "dropdown_height": 220,
     "dropdown_font_size": 30,
-    # Voice follow (drop-down only). English only today.
+    # Voice follow (drop-down only)
     "voice_follow": False,
-    "voice_language": "en",
+    "voice_language": "en",     # BCP-47 code; see speech/model.py LANGUAGES
+    "voice_model": "",          # model id; "" = the recommended one for the language
     # PulseAudio/PipeWire source name of the microphone; "" = system default
     "microphone": "",
     "highlight_color": "#ffc94d",

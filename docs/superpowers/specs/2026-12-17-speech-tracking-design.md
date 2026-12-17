@@ -85,3 +85,18 @@ Deviations from the plan: no hotwords (greedy search is accurate enough on
 the test clips; hotwords need modified beam search); the highlight colours
 spoken words rather than dimming them, per the request to "highlight them as
 I continue speaking". The in-window prompter doesn't support voice follow.
+
+## Status (v0.4.0): 35 languages
+
+`speech/model.py` is now a catalogue of ten streaming models (all from the
+k2-fsa asr-models release, all test-decoded with sherpa-onnx 2.0.4):
+dedicated models for en, de, fr, es (Kroko, CC-BY-SA), ru, zh (CTC), ko, ja
+(Vosk/Kaldi via `from_kaldi`), mixed zh+en (X-ASR), and Nemotron 3.5 (35
+languages, `stream.set_option("language", code)`, 4 threads). Each language's
+first model is recommended; Settings has a searchable language list, a model
+choice, and download/remove. The matcher tokenises Han/kana/Thai per
+character (NFKC + casefold) and weights those characters for re-acquisition.
+
+Languages without a streaming model other than Nemotron: it, pt, nl, pl, tr,
+hi, he, the Nordic and most Eastern European languages. Kroko has community
+models for some of these upstream that aren't converted for sherpa-onnx yet.

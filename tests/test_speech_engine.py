@@ -21,8 +21,13 @@ def model_dir(monkeypatch):
 
 def read_wav(path):
     with wave.open(path) as w:
-        assert w.getframerate() == 16000 and w.getnchannels() == 1
+        assert w.getnchannels() == 1 and w.getsampwidth() == 2
         return [s / 32768 for s in array.array("h", w.readframes(w.getnframes()))]
+
+
+def read_wav_rate(path):
+    with wave.open(path) as w:
+        return w.getframerate()
 
 
 def test_recognizer_transcribes_and_tracks(model_dir):
@@ -72,3 +77,39 @@ def test_listener_reports_a_broken_source(model_dir):
     listener.start()
     assert pump_until(lambda: errors, timeout_ms=15000)
     assert not listener.listening
+
+
+# --- other languages: one per recogniser kind ------------------------------------------------
+
+from teleprompter.speech.model import CHINESE_SMALL, JAPANESE_VOSK, RUSSIAN_SMALL  # noqa: E402
+
+LANGUAGE_CASES = [
+    # (model, language, clip inside the model dir, the script being read)
+    pytest.param(RUSSIAN_SMALL, "ru", "test_wavs/0.wav", "Я тебя люблю.", id="ru-transducer"),
+    pytest.param(CHINESE_SMALL, "zh", "test_wavs/0.wav",
+                 "对我做了介绍，那么我想说的是呢，大家如果对我的研究感兴趣呢。", id="zh-ctc"),
+    pytest.param(JAPANESE_VOSK, "ja", "test_wavs/ja.wav",
+                 "国があなたのために何ができるかを問うのではなく、"
+                 "あなたが国のために何ができるかを問いてください。", id="ja-kaldi"),
+]
+
+
+@pytest.mark.parametrize("spec, language, clip, script", LANGUAGE_CASES)
+def test_other_languages_transcribe_and_track(monkeypatch, spec, language, clip, script):
+    from teleprompter.speech.engine import Recognizer
+
+    root = require_model(monkeypatch, spec)
+    path = f"{root}/{clip}"
+    rate = read_wav_rate(path)
+    samples = read_wav(path) + [0.0] * rate * 2
+    rec = Recognizer(spec, language)
+    matcher = Matcher(script)
+    chunk = rate // 10
+    for i in range(0, len(samples), chunk):
+        text, ended = rec.feed(samples[i:i + chunk], rate)
+        if text:
+            matcher.feed(text)
+        if ended:
+            matcher.new_utterance()
+    # followed at least 80% of the way (small models misrecognise a little)
+    assert matcher.position >= 0.8 * len(matcher.words), (matcher.position, len(matcher.words))

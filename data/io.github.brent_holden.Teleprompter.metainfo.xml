@@ -13,7 +13,7 @@
       with the slider or the arrow keys.
     </p>
     <p>
-      Voice follow (English only) listens through your microphone, highlights
+      Voice follow listens through your microphone in any of 35 languages, highlights
       each word as you say it, and scrolls to keep up with you. Speech is
       recognised offline on your computer; audio never leaves it.
     </p>
@@ -30,6 +30,13 @@
   <developer_name>Brent Holden</developer_name>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.4.0" date="2026-12-17">
+      <description>
+        <p>Voice follow in 35 languages: pick your language and speech model in
+        Settings, where models can be downloaded and removed. Chinese, Japanese
+        and Thai scripts are followed character by character.</p>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-12-17">
       <description>
         <p>Voice follow (English only): the prompter listens to you, highlights

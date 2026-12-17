@@ -2,7 +2,7 @@
 
 Ties together the matcher (where in the script you are), the listener
 (microphone -> transcripts), the PromptView highlight, and the scroll
-position. English only today (see speech/model.py).
+position. Languages and models: see speech/model.py.
 """
 
 from teleprompter.scroll_controller import approach
@@ -16,9 +16,9 @@ OFF, LOADING, DOWNLOADING, LISTENING, PAUSED, ERROR = (
 FOLLOW_RATE = 6.0  # how briskly the scroll catches up with your voice (per second)
 
 
-def _default_listener(spec, **callbacks):
+def _default_listener(spec, language="", **callbacks):
     from teleprompter.speech.listener import Listener
-    return Listener(spec, **callbacks)
+    return Listener(spec, language=language, **callbacks)
 
 
 GSTREAMER_MISSING = ("GStreamer isn't installed (needed for the microphone): install "
@@ -46,13 +46,14 @@ def _default_engine_check():
 
 
 class VoiceFollow:
-    def __init__(self, prompt_view, controller, on_status=None, language: str = "en",
+    def __init__(self, prompt_view, controller, on_status=None, language: str = "en", model_id: str = "",
                  listener_factory=_default_listener, engine_check=_default_engine_check,
                  microphone: str = "", source_resolver=_default_resolver) -> None:
         self.view = prompt_view
         self.controller = controller
         self.on_status = on_status
-        self.spec = model_for(language)
+        self.language = language
+        self.spec = model_for(language, model_id)
         self._listener_factory = listener_factory
         self._engine_check = engine_check
         self._resolve = source_resolver
@@ -93,6 +94,7 @@ class VoiceFollow:
         if self._listener is None:
             self._listener = self._listener_factory(
                 self.spec,
+                language=self.language,
                 on_transcript=self._on_transcript,
                 on_utterance_end=self.matcher_new_utterance,
                 on_error=self._on_listener_error,
@@ -102,6 +104,18 @@ class VoiceFollow:
         self._listener.source = source
         self._set(LOADING)
         self._listener.start()  # calls on_ready -> LISTENING once audio flows
+
+    def set_model(self, language: str, model_id: str = "") -> None:
+        """Switch language/model; if listening, carry on with the new one."""
+        spec = model_for(language, model_id)
+        if (language, spec) == (self.language, self.spec):
+            return
+        was_listening = self._want_listen
+        self.stop()
+        self._listener = None  # its recognizer is for the old model
+        self.language, self.spec = language, spec
+        if was_listening:
+            self.start()
 
     def set_microphone(self, mic_id: str) -> None:
         """Switch microphones; if listening, carry on with the new one."""

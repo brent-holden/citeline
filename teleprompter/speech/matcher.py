@@ -10,6 +10,7 @@ the confirmed position only ever moves forward.
 """
 
 import re
+import unicodedata
 from dataclasses import dataclass
 
 SKIP = 5                 # words of speech or script that may be skipped to re-sync
@@ -18,10 +19,29 @@ REACQUIRE_AHEAD = 60     # ...up to this many script words ahead
 
 _ANNOTATION = re.compile(r"\[[^\]]*\]")  # [pause], [laugh]: cues, not spoken
 
+# Scripts written without spaces between words: each character is matched as
+# its own token (Han, kana, Thai). Everything else splits on whitespace.
+_UNSPACED = "\u0e00-\u0e7f\u3040-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff"
+_TOKEN = re.compile(f"[{_UNSPACED}]|[^\\s{_UNSPACED}]+")
+
 
 def normalize(token: str) -> str:
-    """Lower-case and keep only letters and digits ("Don't," -> "dont")."""
-    return "".join(ch for ch in token.casefold() if ch.isalnum())
+    """Fold case and width, keep letters/digits/marks ("Don't," -> "dont")."""
+    token = unicodedata.normalize("NFKC", token).casefold()
+    return "".join(ch for ch in token if ch.isalnum() or unicodedata.category(ch).startswith("M"))
+
+
+_UNSPACED_CHAR = re.compile(f"[{_UNSPACED}]")
+
+
+def _weight(token: str) -> int:
+    """Rough information content: a Han/kana/Thai character ~ a short word."""
+    return 3 if _UNSPACED_CHAR.fullmatch(token) else len(token)
+
+
+def tokens(text: str) -> list[str]:
+    """Normalized tokens: words, or single characters in unspaced scripts."""
+    return [t for t in (normalize(m.group()) for m in _TOKEN.finditer(text)) if t]
 
 
 @dataclass(frozen=True)
@@ -35,7 +55,7 @@ def script_words(text: str) -> list[Word]:
     """Speakable words of the script with their byte ranges."""
     hidden = [(m.start(), m.end()) for m in _ANNOTATION.finditer(text)]
     words = []
-    for m in re.finditer(r"\S+", text):
+    for m in _TOKEN.finditer(text):
         if any(a <= m.start() < b for a, b in hidden):
             continue
         norm = normalize(m.group())
@@ -115,7 +135,7 @@ class Matcher:
 
     def feed(self, transcript: str) -> int:
         """Align the current utterance's transcript; returns the new position."""
-        all_spoken = [w for w in (normalize(t) for t in transcript.split()) if w]
+        all_spoken = tokens(transcript)
         self._last_len = len(all_spoken)
         spoken = all_spoken[self._consumed:]
         script = [w.text for w in self.words]
@@ -151,12 +171,15 @@ class Matcher:
 
     def _reacquire(self, spoken: list[str], matched_upto: int, script: list[str]) -> None:
         """Speaker jumped further than SKIP: find their last words as a run ahead."""
-        tail = spoken[-REACQUIRE_RUN:]
-        if len(spoken) - matched_upto < REACQUIRE_RUN or sum(map(len, tail)) < 8:
+        # Character tokens (Chinese/Japanese/Thai) need a longer run to be unambiguous.
+        run = REACQUIRE_RUN + 1 if spoken and _UNSPACED_CHAR.fullmatch(spoken[-1]) else REACQUIRE_RUN
+        tail = spoken[-run:]
+        if len(spoken) - matched_upto < run or sum(map(_weight, tail)) < 8:
             return
-        stop = min(len(script) - REACQUIRE_RUN, self.position + REACQUIRE_AHEAD)
+        ahead = REACQUIRE_AHEAD * (3 if run > REACQUIRE_RUN else 1)
+        stop = min(len(script) - run, self.position + ahead)
         for start in range(self.position, stop + 1):
-            if all(fuzzy_match(tail[k], script[start + k]) for k in range(REACQUIRE_RUN)):
-                self.position = self._anchor = start + REACQUIRE_RUN
+            if all(fuzzy_match(tail[k], script[start + k]) for k in range(run)):
+                self.position = self._anchor = start + run
                 self._consumed += len(spoken)
                 return

@@ -1,0 +1,188 @@
+"""Tray: menu model (pure) and the D-Bus protocol on a private test bus."""
+
+import shutil
+import subprocess
+
+import pytest
+from gi.repository import Gio, GLib
+
+from teleprompter.tray import ITEM_PATH, MENU_PATH, SEPARATOR, MenuItem, Tray, TrayMenu
+
+WATCHER_XML = """
+<node><interface name="org.kde.StatusNotifierWatcher">
+  <method name="RegisterStatusNotifierItem"><arg type="s" direction="in"/></method>
+</interface></node>
+"""
+
+
+def make_menu():
+    return TrayMenu([MenuItem(1, "Show Prompter"), MenuItem(2, SEPARATOR), MenuItem(3, "Quit")])
+
+
+# --- menu model -------------------------------------------------------------------
+
+
+def test_layout_matches_dbusmenu_signature():
+    layout = make_menu().layout()
+    assert layout.get_type_string() == "(u(ia{sv}av))"
+    revision, (root_id, _props, children) = layout.unpack()
+    assert root_id == 0
+    assert [c[0] for c in children] == [1, 2, 3]
+    assert children[0][1]["label"] == "Show Prompter"
+    assert children[1][1]["type"] == "separator"
+
+
+def test_set_label_bumps_revision_only_on_change():
+    menu = make_menu()
+    rev = menu.revision
+    assert menu.set_label(1, "Hide Prompter") is True
+    assert menu.revision == rev + 1
+    assert menu.set_label(1, "Hide Prompter") is False
+    assert menu.revision == rev + 1
+
+
+def test_group_properties_filters_ids():
+    rows = make_menu().group_properties([3]).unpack()[0]
+    assert [r[0] for r in rows] == [3]
+
+
+# --- D-Bus protocol on a private bus ------------------------------------------------
+
+
+@pytest.fixture
+def bus():
+    """A private dbus-daemon; yields its address.
+
+    Not Gio.TestDBus: its up() hung intermittently once earlier tests in the
+    same process had touched the real session bus. A plain daemon whose
+    address we connect to explicitly shares no global state.
+    """
+    if not shutil.which("dbus-daemon"):
+        pytest.skip("dbus-daemon not installed")
+    proc = subprocess.Popen(
+        ["dbus-daemon", "--session", "--nofork", "--print-address=1"],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+    )
+    try:
+        address = proc.stdout.readline().strip()
+        assert address, "dbus-daemon printed no address"
+        yield address
+    finally:
+        proc.terminate()
+        proc.wait(timeout=5)
+
+
+def connect(address):
+    return Gio.DBusConnection.new_for_address_sync(
+        address,
+        Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION,
+        None, None,
+    )
+
+
+def pump_until(predicate, timeout_s=5.0):
+    ctx = GLib.MainContext.default()
+    end = GLib.get_monotonic_time() + int(timeout_s * 1e6)
+    while not predicate() and GLib.get_monotonic_time() < end:
+        ctx.iteration(False)
+    return predicate()
+
+
+def call(conn, dest, path, iface, method, params):
+    """Async call (the tray answers on this same main loop) -> unpacked reply."""
+    box = {}
+    conn.call(dest, path, iface, method, params, None, Gio.DBusCallFlags.NONE, 2000, None,
+              lambda c, res: box.setdefault("reply", c.call_finish(res)))
+    assert pump_until(lambda: "reply" in box), f"{method} got no reply"
+    return box["reply"].unpack()
+
+
+class FakeWatcher:
+    """Plays GNOME's AppIndicator host: owns the watcher name, records registrations."""
+
+    def __init__(self, conn):
+        self.items = []
+        iface = Gio.DBusNodeInfo.new_for_xml(WATCHER_XML).interfaces[0]
+        conn.register_object("/StatusNotifierWatcher", iface, self._on_call, None, None)
+        Gio.bus_own_name_on_connection(conn, "org.kde.StatusNotifierWatcher",
+                                       Gio.BusNameOwnerFlags.NONE, None, None)
+
+    def _on_call(self, conn, sender, path, iface, method, params, invocation):
+        self.items.append(params.unpack()[0])
+        invocation.return_value(None)
+
+
+@pytest.fixture
+def tray_setup(bus):
+    host = connect(bus)
+    watcher = FakeWatcher(host)
+    events = []
+    tray = Tray(
+        "teleprompter-test", "Teleprompter", "io.github.brent_holden.Teleprompter-symbolic",
+        make_menu(),
+        on_activate=lambda: events.append("activate"),
+        on_menu=lambda i: events.append(("menu", i)),
+        on_scroll=lambda d: events.append(("scroll", d)),
+        connection=connect(bus),
+    )
+    assert pump_until(lambda: tray.registered), "tray never registered with the watcher"
+    yield tray, host, watcher, events
+    tray.close()
+
+
+def test_registers_with_watcher(tray_setup):
+    tray, _host, watcher, _events = tray_setup
+    assert watcher.items == [tray.bus_name]
+
+
+def test_item_properties(tray_setup):
+    tray, host, _w, _e = tray_setup
+    props = call(host, tray.bus_name, ITEM_PATH, "org.freedesktop.DBus.Properties", "GetAll",
+                 GLib.Variant("(s)", ("org.kde.StatusNotifierItem",)))[0]
+    assert props["IconName"] == "io.github.brent_holden.Teleprompter-symbolic"
+    assert props["Menu"] == MENU_PATH
+    assert props["ItemIsMenu"] is False  # left click = Activate, not the menu
+
+
+def test_menu_layout_over_dbus(tray_setup):
+    tray, host, _w, _e = tray_setup
+    _rev, (_id, _props, children) = call(host, tray.bus_name, MENU_PATH, "com.canonical.dbusmenu",
+                                         "GetLayout", GLib.Variant("(iias)", (0, -1, [])))
+    assert [c[1].get("label", c[1].get("type")) for c in children] == ["Show Prompter", "separator", "Quit"]
+
+
+def test_clicks_scroll_and_menu_reach_callbacks(tray_setup):
+    tray, host, _w, events = tray_setup
+    call(host, tray.bus_name, ITEM_PATH, "org.kde.StatusNotifierItem", "Activate", GLib.Variant("(ii)", (0, 0)))
+    call(host, tray.bus_name, ITEM_PATH, "org.kde.StatusNotifierItem", "Scroll", GLib.Variant("(is)", (-120, "vertical")))
+    call(host, tray.bus_name, ITEM_PATH, "org.kde.StatusNotifierItem", "Scroll", GLib.Variant("(is)", (120, "horizontal")))
+    call(host, tray.bus_name, MENU_PATH, "com.canonical.dbusmenu", "Event",
+         GLib.Variant("(isvu)", (3, "clicked", GLib.Variant("s", ""), 0)))
+    assert pump_until(lambda: len(events) >= 3)
+    assert events == ["activate", ("scroll", -120), ("menu", 3)]  # horizontal scroll ignored
+
+
+def test_layout_updated_signal_after_relabel(tray_setup):
+    tray, host, _w, _e = tray_setup
+    seen = []
+    host.signal_subscribe(tray.bus_name, "com.canonical.dbusmenu", "LayoutUpdated", MENU_PATH, None,
+                          Gio.DBusSignalFlags.NONE, lambda *a: seen.append(a[5].unpack()))
+    tray.menu.set_label(1, "Hide Prompter")
+    tray.update_menu()
+    assert pump_until(lambda: seen)
+    assert seen[0] == (tray.menu.revision, 0)
+
+
+def test_reregisters_when_watcher_restarts(bus):
+    """GNOME Shell restarting = the watcher vanishing and coming back."""
+    host = connect(bus)
+    watcher = FakeWatcher(host)
+    tray = Tray("t", "T", "icon", make_menu(), lambda: None, lambda i: None, connection=connect(bus))
+    assert pump_until(lambda: tray.registered)
+    host.close_sync(None)  # watcher's connection drops -> name vanishes
+    assert pump_until(lambda: not tray.registered)
+    host2 = connect(bus)
+    watcher2 = FakeWatcher(host2)
+    assert pump_until(lambda: tray.registered)
+    assert watcher2.items == [tray.bus_name]
+    tray.close()

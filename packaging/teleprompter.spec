@@ -1,7 +1,7 @@
 %global app_id io.github.brent_holden.Teleprompter
 
 Name:           teleprompter
-Version:        0.1.0
+Version:        0.2.0
 Release:        1%{?dist}
 Summary:        Scroll a script at your reading speed
 
@@ -17,6 +17,8 @@ BuildRequires:  gtk4
 BuildRequires:  libadwaita
 BuildRequires:  gobject-introspection
 BuildRequires:  python3-pytest
+# the tray's D-Bus tests run on a private bus
+BuildRequires:  dbus-daemon
 BuildRequires:  desktop-file-utils
 BuildRequires:  libappstream-glib
 
@@ -25,6 +27,10 @@ Requires:       gtk4
 Requires:       libadwaita
 # cairo-1.0.typelib, which the Gtk bindings import; only a weak dep otherwise
 Requires:       gobject-introspection
+# The drop-down is placed through XWayland on GNOME Wayland
+Requires:       libX11
+# Shows the tray icon on GNOME (KDE has tray support built in)
+Recommends:     gnome-shell-extension-appindicator
 
 %description
 A teleprompter for recording videos and presenting, inspired by Textream
@@ -47,6 +53,7 @@ install -Dpm0755 packaging/teleprompter.sh %{buildroot}%{_bindir}/teleprompter
 install -Dpm0644 data/%{app_id}.desktop %{buildroot}%{_datadir}/applications/%{app_id}.desktop
 install -Dpm0644 data/%{app_id}.metainfo.xml %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xml
 install -Dpm0644 data/%{app_id}.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
+install -Dpm0644 data/icons/hicolor/symbolic/apps/%{app_id}-symbolic.svg %{buildroot}%{_datadir}/icons/hicolor/symbolic/apps/%{app_id}-symbolic.svg
 
 %check
 # Core logic runs headless; GTK-dependent tests skip without a display
@@ -63,8 +70,18 @@ appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/%{app_id}.meta
 %{_datadir}/applications/%{app_id}.desktop
 %{_metainfodir}/%{app_id}.metainfo.xml
 %{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
+%{_datadir}/icons/hicolor/symbolic/apps/%{app_id}-symbolic.svg
 
 %changelog
+* Thu Dec 17 2026 Brent Holden - 0.2.0-1
+- Lives in the system tray: left-click shows/hides the prompter, scroll
+  changes speed, right-click menu (Show/Hide, Play/Pause, Edit Script,
+  Open Script, Settings, Quit)
+- The prompter drops down from the top of the screen, centred under the
+  top bar and above other windows, like Textream; Esc slides it away
+- Settings: display mode (drop-down or in the window), drop-down size and
+  font size
+
 * Thu Dec 17 2026 Brent Holden - 0.1.0-1
 - Initial package: adjustable-speed auto-scroll, editor, fullscreen,
   countdown, flip for mirror rigs, persistent settings

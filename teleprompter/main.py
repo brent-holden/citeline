@@ -9,11 +9,11 @@ DEMO_TEXT = """\
 Welcome to Teleprompter Classic.
 
 This is a sample script so you can try the prompter right away.
-Use the slider or the Up and Down arrow keys to change the reading
-speed. Press Space to pause and resume.
+Press Space to pause and resume, and the Up and Down arrow keys to
+change the reading speed. Hover over the prompter for its controls.
 
-Click anywhere in the text to jump to that spot. Press F for
-fullscreen, and Escape to leave it.
+Click anywhere in the text to jump to that spot. Escape slides the
+prompter away; click the tray icon to bring it back.
 
 Paste your own script, or open a .txt or .md file, whenever you're
 ready to record. Happy reading!
@@ -22,6 +22,15 @@ ready to record. Happy reading!
 
 def main(argv=None) -> int:
     """Run the teleprompter. Accepts an optional path to a script file."""
+    from teleprompter.overlay import want_x11_backend
+    from teleprompter.settings import SettingsStore
+
+    settings = SettingsStore()
+    # The drop-down needs XWayland on Wayland (GNOME won't let a native
+    # Wayland window position itself). Must be decided before GTK loads.
+    if settings.get("display_mode") == "dropdown" and want_x11_backend():
+        os.environ["GDK_BACKEND"] = "x11"
+
     from teleprompter.application import Application
 
     args = sys.argv[1:] if argv is None else argv
@@ -35,7 +44,7 @@ def main(argv=None) -> int:
     elif os.environ.get("TELEPROMPTER_DEMO"):
         script = Script(text=DEMO_TEXT, name="Demo")
 
-    app = Application(script=script)
+    app = Application(script=script, settings=settings)
     return app.run([])
 
 

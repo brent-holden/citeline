@@ -13,7 +13,7 @@ from teleprompter.window import MainWindow  # noqa: E402
 
 
 def test_app_opens_with_sample_text():
-    app = Application(script=Script("one two three"))
+    app = Application(script=Script("one two three"), use_tray=False)
     # Quit from the main loop itself: app.run() iterates the default
     # main context, so a timeout source scheduled here will fire there.
     GLib.timeout_add(500, app.quit)

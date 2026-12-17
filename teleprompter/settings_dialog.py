@@ -112,6 +112,77 @@ class SettingsDialog(Adw.PreferencesDialog):
         )
         behavior.add(self._row("Default speed (words per minute)", self.default_wpm_spin))
 
+        # --- Voice follow -------------------------------------------------------
+        voice = Adw.PreferencesGroup(
+            title="Voice follow",
+            description="Scrolls the drop-down to keep up with your voice and highlights "
+                        "the words you've said. English only for now. Speech is recognised "
+                        "on this computer; audio never leaves it.",
+        )
+        page.add(voice)
+
+        self.voice_switch = Gtk.Switch()
+        self.voice_switch.set_active(store.get("voice_follow"))
+        self.voice_switch.connect("notify::active", lambda *_: self._changed("voice_follow"))
+        voice.add(self._row("Follow my voice (English)", self.voice_switch))
+
+        highlight = Gdk.RGBA()
+        if not highlight.parse(store.get("highlight_color")):
+            highlight.parse("#ffc94d")
+        self.highlight_button = Gtk.ColorDialogButton(dialog=Gtk.ColorDialog())
+        self.highlight_button.set_rgba(highlight)
+        self.highlight_button.connect("notify::rgba", lambda *_: self._changed("highlight_color"))
+        voice.add(self._row("Spoken-word highlight", self.highlight_button))
+
+        self.model_row = Adw.ActionRow(title="Speech model")
+        self.model_button = Gtk.Button(label="Download", valign=Gtk.Align.CENTER)
+        self.model_button.connect("clicked", lambda *_: self._download_model())
+        self.model_row.add_suffix(self.model_button)
+        voice.add(self.model_row)
+        self._refresh_model_row()
+
+    # --- speech model ----------------------------------------------------------
+
+    def _speech_spec(self):
+        from teleprompter.speech.model import model_for
+        return model_for(self.store.get("voice_language"))
+
+    def _refresh_model_row(self, downloading: str | None = None) -> None:
+        from teleprompter.speech.engine import engine_available
+        from teleprompter.speech.model import Download, is_installed
+
+        spec = self._speech_spec()
+        problem = engine_available()
+        if problem:
+            self.model_row.set_subtitle(problem)
+            self.model_button.set_visible(False)
+        elif downloading is not None or Download.running(spec):
+            self.model_row.set_subtitle(f"{spec.label} — downloading… {downloading or ''}")
+            self.model_button.set_visible(False)
+        elif is_installed(spec):
+            self.model_row.set_subtitle(f"{spec.label} — installed")
+            self.model_button.set_visible(False)
+        else:
+            self.model_row.set_subtitle(
+                f"{spec.label} — not downloaded ({spec.download_mb} MB); "
+                "downloads automatically the first time you use voice follow")
+            self.model_button.set_visible(True)
+
+    def _download_model(self) -> None:
+        from teleprompter.speech.model import Download
+
+        def progress(fraction):
+            self._refresh_model_row(f"{int(fraction * 100)}%")
+
+        def done(error):
+            self._refresh_model_row()
+            if error:
+                self.model_row.set_subtitle(f"Download failed: {error}")
+                self.model_button.set_visible(True)
+
+        Download.start(self._speech_spec(), progress, done)
+        self._refresh_model_row("0%")
+
     # --- helpers -------------------------------------------------------------
 
     @staticmethod
@@ -133,6 +204,8 @@ class SettingsDialog(Adw.PreferencesDialog):
             "dropdown_width": int(self.dropdown_width_spin.get_value()),
             "dropdown_height": int(self.dropdown_height_spin.get_value()),
             "dropdown_font_size": int(self.dropdown_font_spin.get_value()),
+            "voice_follow": self.voice_switch.get_active(),
+            "highlight_color": self.highlight_button.get_rgba().to_string(),
         }[key]
         self.store.set(key, value)
         self.store.save()

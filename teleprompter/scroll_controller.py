@@ -8,6 +8,13 @@ def _clamp(value: float, low: float, high: float) -> float:
     return max(low, min(high, value))
 
 
+def approach(current: float, target: float, dt_seconds: float, rate: float = 6.0) -> float:
+    """Ease current toward target (exponential smoothing, `rate` per second)."""
+    import math
+    t = 1.0 - math.exp(-rate * max(0.0, dt_seconds))
+    return current + (target - current) * t
+
+
 class ScrollController:
     """Drives a pixel offset through a script at a words-per-minute rate.
 
@@ -91,6 +98,10 @@ class ScrollController:
 
     def toggle(self) -> None:
         self._is_playing = not self._is_playing
+
+    def set_position_px(self, px: float) -> None:
+        """Place the scroll offset directly (voice follow drives this)."""
+        self._position_px = _clamp(float(px), 0.0, self._total_height_px)
 
     def jump_to_fraction(self, fraction: float) -> None:
         """Jump to a position given as a fraction of the script, 0..1."""

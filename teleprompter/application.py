@@ -182,7 +182,7 @@ class Application(Adw.Application):
         if self.tray is None or self.dropdown is None:
             return
         shown = self.dropdown.state in ("shown", "showing")
-        playing = self.dropdown.controller.is_playing or self.dropdown.countdown_active
+        playing = self.dropdown.is_running
         changed = self.tray.menu.set_label(MENU_SHOW, "Hide Prompter" if shown else "Show Prompter")
         changed |= self.tray.menu.set_label(MENU_PLAY, "Pause" if playing else "Play")
         if changed:

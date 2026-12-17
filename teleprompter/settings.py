@@ -19,6 +19,10 @@ DEFAULTS: dict = {
     "dropdown_width": 720,
     "dropdown_height": 220,
     "dropdown_font_size": 30,
+    # Voice follow (drop-down only). English only today.
+    "voice_follow": False,
+    "voice_language": "en",
+    "highlight_color": "#ffc94d",
 }
 
 _GROUP = "Settings"

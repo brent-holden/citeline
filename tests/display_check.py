@@ -2,13 +2,17 @@
 
 import gi
 
+gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gtk  # noqa: E402
+from gi.repository import Gdk, Gtk  # noqa: E402
 
 
 def have_display() -> bool:
-    """True when a display is available (Gtk.init_check handles both APIs)."""
+    """True only when GTK actually opened a display.
+
+    Gtk.init_check() alone isn't enough: recent GTK/PyGObject return True
+    even with no display at all, and the GTK tests then segfault.
+    """
     result = Gtk.init_check()
-    if isinstance(result, bool):
-        return result
-    return result[0]
+    ok = result if isinstance(result, bool) else result[0]
+    return bool(ok) and Gdk.Display.get_default() is not None

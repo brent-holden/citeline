@@ -37,3 +37,7 @@ def main(argv=None) -> int:
 
     app = Application(script=script)
     return app.run([])
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

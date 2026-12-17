@@ -1,9 +1,31 @@
 """PromptView: custom GTK4 widget that renders the scrolling script."""
 
-from gi.repository import Gdk, GObject, Gtk, Pango
+import gi
+
+gi.require_version("Gdk", "4.0")
+gi.require_version("Graphene", "1.0")
+gi.require_version("Gtk", "4.0")
+gi.require_version("Pango", "1.0")
+
+from gi.repository import Gdk, GObject, Graphene, Gtk, Pango  # noqa: E402
 
 # Fraction of the viewport height kept blank above/below the reading line.
 PAD_FRACTION = 0.25
+
+# Fraction of the viewport width kept blank on each side of the text.
+MARGIN_FRACTION = 0.05
+
+# The prompter is always dark, independent of the desktop theme.
+BACKGROUND = Gdk.RGBA()
+BACKGROUND.parse("#0b0b0f")
+
+
+def _point(x: float, y: float) -> Graphene.Point:
+    # Graphene.Point(x=..., y=...) silently ignores its keyword arguments
+    # and yields (0, 0); init() is the reliable way to set the fields.
+    p = Graphene.Point()
+    p.init(float(x), float(y))
+    return p
 
 
 class PromptView(Gtk.Widget):
@@ -110,36 +132,48 @@ class PromptView(Gtk.Widget):
         fraction = text_y / total
         return max(0.0, min(1.0, fraction))
 
+    def text_width_for(self, width: float) -> int:
+        """Wrap width for the text inside a viewport of the given width."""
+        return max(1, int(width - 2 * self._margin(width)))
+
+    @staticmethod
+    def _margin(width: float) -> float:
+        return MARGIN_FRACTION * width
+
     # --- GTK virtual methods ----------------------------------------------------
 
     def do_measure(self, orientation, for_size: int):
-        width = for_size if for_size and for_size > 0 else 640
-        layout = self._layout_for(width)
-        text_width, text_height = layout.get_pixel_size()
-        if orientation == Gtk.Orientation.HORIZONTAL:
-            return (min(1, text_width), max(1, text_width), -1, -1)
-        return (1, max(1, text_height), -1, -1)
+        # A viewport: any size works, so ask for a modest one and leave the
+        # (expensive, scroll-affecting) layout to render time.
+        natural = 480 if orientation == Gtk.Orientation.HORIZONTAL else 320
+        return (1, natural, -1, -1)
 
     def do_snapshot(self, snapshot) -> None:
-        width = self.get_width() or 1
-        height = self.get_height() or 1
-        layout = self._layout_for(width)
+        self.render(snapshot, self.get_width() or 1, self.get_height() or 1)
+
+    def render(self, snapshot, width: float, height: float) -> None:
+        """Draw the prompter into snapshot for a width x height viewport."""
+        layout = self._layout_for(self.text_width_for(width))
+
+        background = Graphene.Rect()
+        background.init(0, 0, width, height)
+        snapshot.append_color(BACKGROUND, background)
 
         # Mirror transforms for beam-splitter rigs: the whole render —
         # scroll motion included — is mirrored, so order the transforms to
         # wrap the widget and apply the scroll translate inside them.
         if self.flip_horizontal or self.flip_vertical:
-            snapshot.translate(
+            snapshot.translate(_point(
                 width if self.flip_horizontal else 0,
                 height if self.flip_vertical else 0,
-            )
+            ))
             snapshot.scale(
                 -1 if self.flip_horizontal else 1,
                 -1 if self.flip_vertical else 1,
             )
 
         padding = PAD_FRACTION * height
-        snapshot.translate(0, padding - self.controller.position_px)
+        snapshot.translate(_point(self._margin(width), padding - self.controller.position_px))
         snapshot.append_layout(layout, self.text_color)
 
     # --- input --------------------------------------------------------------------

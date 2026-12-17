@@ -50,7 +50,7 @@ def test_toggle_play_flips_button_icon():
 
 def test_jump_signal_moves_controller():
     w = MainWindow(script=Script("one two three"))
-    # force a layout so the controller knows the script height
-    w.prompt_view.measure(Gtk.Orientation.VERTICAL, 800)
+    # render a frame so the controller knows the script height
+    w.prompt_view.render(Gtk.Snapshot(), 800, 600)
     w.prompt_view.emit("jump-requested", 0.5)
     assert w.controller.progress_fraction == pytest.approx(0.5)

@@ -34,7 +34,7 @@ def capture_available(source: str = DEFAULT_SOURCE) -> str | None:
     """None if the GStreamer elements we need exist, else the reason."""
     _init_gst()
     element = source.split()[0]
-    missing = [e for e in (element, "audioconvert", "audioresample", "appsink")
+    missing = [e for e in (element, "audioconvert", "audioresample", "level", "appsink")
                if Gst.ElementFactory.find(e) is None]
     if missing:
         return f"GStreamer element(s) missing: {', '.join(missing)}"
@@ -49,18 +49,20 @@ class Listener:
         final on_transcript for it).
     on_error(message): capture or recognition failed; listening stopped.
     on_ready(): the recognizer is loaded and audio is flowing in.
+    on_level(fraction): input level 0..1 (-60..0 dBFS peak), ~10x a second.
 
     `recognizer_factory` and `source` exist for tests (e.g. audiotestsrc).
     """
 
     def __init__(self, spec, on_transcript, on_utterance_end=None, on_error=None,
                  on_ready=None, source: str = DEFAULT_SOURCE, recognizer_factory=None,
-                 language: str = "") -> None:
+                 language: str = "", on_level=None) -> None:
         self.spec = spec
         self.on_transcript = on_transcript
         self.on_utterance_end = on_utterance_end
         self.on_error = on_error
         self.on_ready = on_ready
+        self.on_level = on_level
         self.source = source
         self._factory = recognizer_factory or (lambda: Recognizer(spec, language))
         self._recognizer = None
@@ -137,7 +139,9 @@ class Listener:
             return
         try:
             pipeline = Gst.parse_launch(
-                f"{self.source} ! audioconvert ! audioresample ! {CAPS} ! "
+                f"{self.source} ! audioconvert ! "
+                "level interval=100000000 post-messages=true ! "
+                f"audioresample ! {CAPS} ! "
                 "appsink name=sink emit-signals=true sync=false max-buffers=50 drop=true"
             )
         except GLib.Error as exc:
@@ -148,6 +152,7 @@ class Listener:
         bus = pipeline.get_bus()
         bus.add_signal_watch()
         bus.connect("message::error", self._on_bus_error)
+        bus.connect("message::element", self._on_bus_element)
         bus.connect("message::eos", lambda *_: None)
         self._pipeline = pipeline
         if pipeline.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
@@ -156,6 +161,14 @@ class Listener:
             return
         if self.on_ready:
             self.on_ready()
+
+    def _on_bus_element(self, _bus, message) -> None:
+        s = message.get_structure()
+        if s is None or s.get_name() != "level" or not self.on_level:
+            return
+        peaks = s.get_value("peak")
+        if peaks:
+            self.on_level(max(0.0, min(1.0, (max(peaks) + 60.0) / 60.0)))
 
     def _on_bus_error(self, _bus, message) -> None:
         err, _debug = message.parse_error()

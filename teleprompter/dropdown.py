@@ -45,6 +45,11 @@ window.teleprompter-dropdown { background: transparent; }
 .teleprompter-panel .dropdown-countdown {
   font-size: 54pt; font-weight: 800; color: white;
 }
+.teleprompter-panel .dropdown-mic {
+  background: rgba(30,30,36,0.85); border-radius: 10px; padding: 3px 8px;
+}
+.teleprompter-panel .dropdown-mic levelbar block.filled { background: #ffc94d; }
+.teleprompter-panel .dropdown-mic levelbar block.empty { background: rgba(255,255,255,0.15); }
 .teleprompter-panel .dropdown-status {
   background: rgba(30,30,36,0.92); color: white;
   border-radius: 10px; padding: 4px 10px; font-size: 10pt;
@@ -119,6 +124,7 @@ class DropdownWindow(Gtk.Window):
             language=settings.get("voice_language"),
             model_id=settings.get("voice_model"),
             microphone=settings.get("microphone"),
+            on_level=self._on_mic_level,
         )
 
         self._build_controls()
@@ -140,6 +146,20 @@ class DropdownWindow(Gtk.Window):
         self.status_label.set_can_target(False)
         self.status_label.set_visible(False)
         overlay.add_overlay(self.status_label)
+
+        # Live mic meter (top-right) while listening: proof it can hear you.
+        self.mic_level = Gtk.LevelBar(min_value=0, max_value=1, valign=Gtk.Align.CENTER)
+        self.mic_level.set_size_request(56, 6)
+        mic_icon = Gtk.Image(icon_name="audio-input-microphone-symbolic")
+        self.mic_indicator = Gtk.Box(spacing=6, halign=Gtk.Align.END, valign=Gtk.Align.START)
+        self.mic_indicator.add_css_class("dropdown-mic")
+        self.mic_indicator.set_margin_top(8)
+        self.mic_indicator.set_margin_end(10)
+        self.mic_indicator.append(mic_icon)
+        self.mic_indicator.append(self.mic_level)
+        self.mic_indicator.set_can_target(False)
+        self.mic_indicator.set_visible(False)
+        overlay.add_overlay(self.mic_indicator)
         overlay.add_css_class("teleprompter-panel")
         overlay.set_overflow(Gtk.Overflow.HIDDEN)  # clip to the rounded corners
         self.set_child(overlay)
@@ -315,17 +335,26 @@ class DropdownWindow(Gtk.Window):
                 f"({self.voice.spec.download_mb} MB)… {detail}")
             self.status_label.set_visible(True)
         elif state == voice_follow.LISTENING and detail:
-            self.status_label.set_text(detail)  # e.g. fell back to the default mic
+            self.status_label.set_text(detail)  # switched mic, can't hear you, ...
             self.status_label.set_visible(True)
-            GLib.timeout_add_seconds(5, self._hide_notice, detail)
+            GLib.timeout_add_seconds(8, self._hide_notice, detail)
+        elif state == voice_follow.LISTENING:
+            self.status_label.set_visible(False)
         else:
             self.status_label.set_visible(False)
+        listening = state == voice_follow.LISTENING
+        self.mic_indicator.set_visible(listening)
+        if not listening:
+            self.mic_level.set_value(0)
         if self.voice_mode:
             self.wpm_label.set_text(self._voice_text())
         self._update_play_icon()
         self._notify()
 
     # --- playback ----------------------------------------------------------------------
+
+    def _on_mic_level(self, level: float) -> None:
+        self.mic_level.set_value(level)
 
     def _hide_notice(self, text: str) -> bool:
         if self.status_label.get_text() == text and self.voice.state == voice_follow.LISTENING:

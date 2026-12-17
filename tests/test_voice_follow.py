@@ -29,7 +29,9 @@ TEXT = ("Good morning everyone, and thanks for joining. Today I want to walk you
 class FakeListener:
     instances = []
 
-    def __init__(self, spec, on_transcript, on_utterance_end, on_error, on_ready, language=""):
+    def __init__(self, spec, on_transcript, on_utterance_end, on_error, on_ready, language="",
+                 on_level=None):
+        self.on_level = on_level
         self.spec, self.language = spec, language
         self.on_transcript, self.on_utterance_end = on_transcript, on_utterance_end
         self.on_error, self.on_ready = on_error, on_ready
@@ -68,10 +70,11 @@ def make_view(width=600, height=300):
     return view, controller
 
 
-def make_voice(view, controller, statuses=None, engine_check=lambda: None):
+def make_voice(view, controller, statuses=None, engine_check=lambda: None, **kw):
+    kw.setdefault("source_resolver", lambda m: ("pulsesrc", None))  # no real devices
     return vf.VoiceFollow(
         view, controller, on_status=(lambda s, d: statuses.append((s, d))) if statuses is not None else None,
-        listener_factory=FakeListener, engine_check=engine_check)
+        listener_factory=FakeListener, engine_check=engine_check, **kw)
 
 
 def spoken_text(view):
@@ -210,6 +213,7 @@ def dropdown(tmp_path):
     d = DropdownWindow(settings)
     d.voice._listener_factory = FakeListener
     d.voice._engine_check = lambda: None
+    d.voice._resolve = lambda m: ("pulsesrc", None)
     d.set_script(Script(TEXT))
     yield d
     d.destroy()
@@ -342,3 +346,113 @@ def test_dropdown_follows_language_setting(dropdown):
     dropdown.settings.set("voice_language", "it")
     dropdown.apply_settings()
     assert dropdown.voice.spec is MULTILINGUAL and dropdown.voice.language == "it"
+
+
+# --- making sure it can hear you ---------------------------------------------------------
+
+class Clock:
+    def __init__(self):
+        self.t = 0
+
+    def __call__(self):
+        return self.t
+
+
+class FakeScout:
+    made = []
+
+    def __init__(self, mic_id, on_level):
+        self.mic_id, self.on_level, self.running = mic_id, on_level, False
+        FakeScout.made.append(self)
+
+    def start(self):
+        self.running = True
+
+    def stop(self):
+        self.running = False
+
+
+def auto_voice(statuses, levels=None):
+    from teleprompter.speech.microphones import Choice, Microphone
+    dock = Microphone("dock.iec958", "Logi Dock Digital Stereo (IEC958)", True)
+    brio = Microphone("usb-brio", "MX Brio", False)
+    FakeScout.made.clear()
+    clock = Clock()
+    view, controller = make_view()
+    voice = make_voice(
+        view, controller, statuses, clock=clock, scout_factory=FakeScout,
+        on_level=(levels.append if levels is not None else None),
+        source_resolver=lambda m: Choice(f'pulsesrc device="{dock.id}"', dock, None, auto=True,
+                                         candidates=[dock, brio]))
+    voice.start()
+    return voice, clock, FakeListener.instances[-1]
+
+
+def run_levels(voice, clock, listener, active_level, scout_levels, seconds):
+    for _ in range(int(seconds * 10)):
+        clock.t += 100_000
+        for scout in FakeScout.made:
+            if scout.running:
+                scout.on_level(scout_levels.get(scout.mic_id, 0.0))
+        listener.on_level(active_level)
+
+
+def test_switches_to_the_mic_that_hears_you():
+    statuses = []
+    voice, clock, listener = auto_voice(statuses)
+    assert [s.mic_id for s in FakeScout.made] == ["usb-brio"]  # watching the other mic
+    run_levels(voice, clock, listener, 0.0, {"usb-brio": 0.6}, 3)
+    assert voice.active_mic.name == "MX Brio"
+    assert listener.source == 'pulsesrc device="usb-brio"' and listener.listening
+    assert statuses[-1] == (vf.LISTENING, "Switched to MX Brio — it can hear you.")
+
+
+def test_does_not_switch_when_the_active_mic_hears_you():
+    statuses = []
+    voice, clock, listener = auto_voice(statuses)
+    run_levels(voice, clock, listener, 0.5, {"usb-brio": 0.9}, 4)
+    assert voice.active_mic.name == "Logi Dock Digital Stereo (IEC958)"
+
+
+def test_warns_when_no_mic_hears_anything():
+    statuses = []
+    voice, clock, listener = auto_voice(statuses)
+    run_levels(voice, clock, listener, 0.0, {"usb-brio": 0.0}, 7)
+    assert statuses[-1][0] == vf.LISTENING
+    assert statuses[-1][1].startswith("Not hearing anything from Logi Dock")
+    n = len(statuses)
+    run_levels(voice, clock, listener, 0.0, {}, 7)
+    assert len(statuses) == n  # warned once, not every tick
+
+
+def test_level_reaches_the_ui():
+    levels = []
+    voice, clock, listener = auto_voice([], levels)
+    listener.on_level(0.42)
+    assert levels == [0.42]
+
+
+def test_scouts_stop_with_listening():
+    voice, clock, listener = auto_voice([])
+    voice.stop()
+    assert not any(s.running for s in FakeScout.made)
+
+
+def test_hint_when_words_never_match_the_script():
+    statuses = []
+    view, controller = make_view()
+    voice = make_voice(view, controller, statuses)
+    voice.start()
+    FakeListener.instances[-1].say("zwölf boxkämpfer jagen viktor quer über den großen sylter deich")
+    assert statuses[-1] == (vf.LISTENING, vf.NOT_MATCHING)
+
+
+def test_dropdown_shows_mic_meter_while_listening(dropdown):
+    dropdown.mic_button.set_active(True)
+    assert not dropdown.mic_indicator.get_visible()
+    dropdown.toggle_playback()
+    assert dropdown.mic_indicator.get_visible()
+    FakeListener.instances[-1].on_level(0.7)
+    assert dropdown.mic_level.get_value() == pytest.approx(0.7)
+    dropdown.toggle_playback()
+    assert not dropdown.mic_indicator.get_visible()

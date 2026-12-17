@@ -30,6 +30,13 @@
   <developer_name>Brent Holden</developer_name>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.4.1" date="2026-12-17">
+      <description>
+        <p>Voice follow is now one click from the editor. The microphone is
+        chosen automatically and switches to whichever mic hears you; a live
+        meter shows it's listening, with clear hints if it can't hear you.</p>
+      </description>
+    </release>
     <release version="0.4.0" date="2026-12-17">
       <description>
         <p>Voice follow in 35 languages: pick your language and speech model in

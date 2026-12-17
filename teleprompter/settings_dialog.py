@@ -206,21 +206,28 @@ class SettingsDialog(Adw.PreferencesDialog):
             except (ImportError, ValueError):  # no GStreamer typelib
                 self._mic_ids = [""]
                 self._mic_updating = True
-                self.mic_row.set_model(Gtk.StringList.new(["System default"]))
+                self.mic_row.set_model(Gtk.StringList.new(["Automatic"]))
                 self._mic_updating = False
                 self.test_row.set_subtitle(GSTREAMER_MISSING)
                 self.test_button.set_sensitive(False)
                 return False
-        mics = self._mic_monitor.list()
+        mics = self._mic_monitor.list()  # real inputs only (no S/PDIF/HDMI)
         default = next((m for m in mics if m.is_default), None)
-        labels = [f"System default ({default.name})" if default else "System default"]
-        ids = [""]
+        try:
+            from teleprompter.speech.microphones import best_guess
+            auto = best_guess(mics)
+        except (ImportError, ValueError):
+            auto = None
+        labels = [f"Automatic (recommended) — now {auto.name}" if auto else "Automatic (recommended)",
+                  f"System default ({default.name})" if default else "System default"]
+        ids = ["", "@default"]
         for mic in mics:
             labels.append(mic.name)
             ids.append(mic.id)
         current = self.store.get("microphone")
-        if current and current not in ids:  # saved mic is unplugged: keep showing it
-            labels.append(f"{current} (not connected)")
+        if current and current not in ids:  # unplugged, or not a microphone
+            from_digital = any(t in current.lower() for t in ("iec958", "spdif", "hdmi"))
+            labels.append(f"{current} ({'not a microphone' if from_digital else 'not connected'})")
             ids.append(current)
         self._mic_updating = True
         self.mic_row.set_model(Gtk.StringList.new(labels))
@@ -256,7 +263,9 @@ class SettingsDialog(Adw.PreferencesDialog):
                 self.test_button.set_active(False)
                 self.test_row.set_subtitle(f"Couldn't open this microphone: {message}")
 
-            self._meter = LevelMeter(self.selected_microphone(), self.level_bar.set_value, failed)
+            from teleprompter.speech.microphones import choose
+            choice = choose(self.selected_microphone(), self._mic_monitor)
+            self._meter = LevelMeter("", self.level_bar.set_value, failed, source=choice.source)
             self._meter.start()
 
     def _shutdown_audio(self) -> None:

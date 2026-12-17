@@ -159,12 +159,24 @@ class MainWindow(Adw.ApplicationWindow):
         self.start_button.add_css_class("suggested-action")
         self.start_button.connect("clicked", lambda *_: self._on_start_from_editor())
 
+        # One click to switch from fixed speed to following your voice.
+        self.voice_toggle = Gtk.ToggleButton()
+        voice_content = Adw.ButtonContent(icon_name="audio-input-microphone-symbolic",
+                                          label="Follow my voice")
+        self.voice_toggle.set_child(voice_content)
+        self.voice_toggle.set_tooltip_text(
+            "Scroll by listening to you instead of at a fixed speed")
+        self.voice_toggle.set_active(self.settings.get("voice_follow"))
+        self.voice_toggle.connect("toggled", self._on_voice_toggled)
+        self._sync_speed_sensitivity()
+
         bottom = Gtk.Box(spacing=12)
         speed_caption = Gtk.Label(label="Speed")
         speed_caption.add_css_class("dim-label")
         bottom.append(speed_caption)
         bottom.append(self.editor_speed_scale)
         bottom.append(self.editor_speed_label)
+        bottom.append(self.voice_toggle)
         bottom.append(self.start_button)
         box.append(bottom)
 
@@ -183,6 +195,27 @@ class MainWindow(Adw.ApplicationWindow):
         app = self.get_application()
         if app is not None and hasattr(app, "set_speed"):
             app.set_speed(wpm)
+
+    def _on_voice_toggled(self, button) -> None:
+        enabled = button.get_active()
+        self._sync_speed_sensitivity()
+        if self.settings.get("voice_follow") != enabled:
+            self.settings.set("voice_follow", enabled)
+            self.settings.save()
+            app = self.get_application()
+            if app is not None and hasattr(app, "settings_changed"):
+                app.settings_changed("voice_follow")
+
+    def sync_voice(self, enabled: bool) -> None:
+        """Voice follow was switched elsewhere (drop-down mic button, Settings)."""
+        if getattr(self, "voice_toggle", None) is not None and self.voice_toggle.get_active() != enabled:
+            self.voice_toggle.set_active(enabled)
+
+    def _sync_speed_sensitivity(self) -> None:
+        # The speed only matters when not following your voice.
+        voice = self.voice_toggle.get_active()
+        self.editor_speed_scale.set_sensitive(not voice)
+        self.editor_speed_label.set_sensitive(not voice)
 
     def sync_speed(self, wpm: float) -> None:
         """Move the editor slider to match a speed changed elsewhere."""
@@ -486,6 +519,8 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_setting_changed(self, key: str, value) -> None:
         if key == "default_wpm":
             self.sync_speed(value)
+        if key == "voice_follow":
+            self.sync_voice(value)
         app = self.get_application()
         if app is not None and hasattr(app, "settings_changed"):
             app.settings_changed(key)

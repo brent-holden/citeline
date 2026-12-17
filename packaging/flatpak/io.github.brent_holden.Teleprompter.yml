@@ -27,6 +27,10 @@ modules:
   - name: sherpa-onnx
     only-arches: [x86_64]
     buildsystem: simple
+    # Prebuilt, already-stripped libraries: don't post-process them
+    build-options:
+      strip: false
+      no-debuginfo: true
     build-commands:
       - pip3 install --no-index --no-deps --no-build-isolation --prefix=/app *.whl
     sources:

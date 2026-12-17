@@ -155,9 +155,12 @@ class PromptView(Gtk.Widget):
         """Draw the prompter into snapshot for a width x height viewport."""
         layout = self._layout_for(self.text_width_for(width))
 
-        background = Graphene.Rect()
-        background.init(0, 0, width, height)
-        snapshot.append_color(BACKGROUND, background)
+        viewport = Graphene.Rect()
+        viewport.init(0, 0, width, height)
+        # Clip to the viewport: text scrolled past the top must not paint
+        # over the header bar (GTK doesn't clip a widget's drawing for it).
+        snapshot.push_clip(viewport)
+        snapshot.append_color(BACKGROUND, viewport)
 
         # Mirror transforms for beam-splitter rigs: the whole render —
         # scroll motion included — is mirrored, so order the transforms to
@@ -175,6 +178,7 @@ class PromptView(Gtk.Widget):
         padding = PAD_FRACTION * height
         snapshot.translate(_point(self._margin(width), padding - self.controller.position_px))
         snapshot.append_layout(layout, self.text_color)
+        snapshot.pop()  # the viewport clip
 
     # --- input --------------------------------------------------------------------
 

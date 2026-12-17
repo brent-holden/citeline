@@ -5,7 +5,7 @@ from tests.display_check import have_display  # noqa: E402
 if not have_display():
     pytest.skip("no display", allow_module_level=True)
 
-from gi.repository import Gtk  # noqa: E402
+from gi.repository import Gsk, Gtk  # noqa: E402
 
 from teleprompter.prompt_view import MARGIN_FRACTION, PAD_FRACTION, PromptView  # noqa: E402
 from teleprompter.script import Script  # noqa: E402
@@ -21,6 +21,21 @@ def make_view(text="one two three four", **kwargs):
     return view, ctrl
 
 
+def render_root(view):
+    snapshot = Gtk.Snapshot()
+    view.render(snapshot, W, H)
+    return snapshot.to_node()
+
+
+def test_scrolled_text_cannot_paint_outside_viewport():
+    # Text scrolled above the top once painted over the header bar.
+    view, ctrl = make_view(LONG_TEXT)
+    ctrl.jump_to_fraction(0.5)
+    root = render_root(view)
+    b = root.get_bounds()
+    assert (b.origin.x, b.origin.y, b.size.width, b.size.height) == (0, 0, W, H)
+
+
 def text_bounds(view):
     """Render a W x H frame and return the (x, y, w, h) box the text lands in.
 
@@ -29,9 +44,9 @@ def text_bounds(view):
     flipped); bounds are already in frame coordinates either way, so the text
     box is the union of everything after the background.
     """
-    snapshot = Gtk.Snapshot()
-    view.render(snapshot, W, H)
-    root = snapshot.to_node()
+    root = render_root(view)
+    if isinstance(root, Gsk.ClipNode):  # GSK drops the clip when nothing overflows
+        root = root.get_child()
     n = root.get_n_children()
     assert n >= 2, "expected background + text"
     b = root.get_child(1).get_bounds()

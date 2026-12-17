@@ -38,9 +38,9 @@ GSTREAMER_MISSING = ("GStreamer isn't installed (needed for the microphone): ins
 def _default_resolver(setting):
     try:
         from teleprompter.speech.microphones import choose
-    except (ImportError, ValueError):
+        return choose(setting)
+    except (ImportError, ValueError):  # no GStreamer: plain default source
         return "pulsesrc", None
-    return choose(setting)
 
 
 def _default_scout(mic_id, on_level):

@@ -50,8 +50,16 @@ def test_recognizer_transcribes_and_tracks(model_dir):
     assert matcher.position >= len(matcher.words) - 2  # followed (nearly) to the end
 
 
+def import_listener():
+    try:
+        from teleprompter.speech.listener import Listener
+    except (ImportError, ValueError):
+        pytest.skip("GStreamer typelib not installed")
+    return Listener
+
+
 def test_listener_runs_gstreamer_and_delivers_on_main_loop(model_dir):
-    from teleprompter.speech.listener import Listener
+    Listener = import_listener()
 
     clip = f"{model_dir}/test_wavs/0.wav"
     texts, ready, errors = [], [], []
@@ -69,7 +77,7 @@ def test_listener_runs_gstreamer_and_delivers_on_main_loop(model_dir):
 
 
 def test_listener_reports_a_broken_source(model_dir):
-    from teleprompter.speech.listener import Listener
+    Listener = import_listener()
 
     errors = []
     listener = Listener(ENGLISH_20M, on_transcript=lambda t: None, on_error=errors.append,

@@ -15,10 +15,15 @@ import re
 from dataclasses import dataclass, field
 
 import gi
+from gi.repository import GLib
 
-gi.require_version("Gst", "1.0")
-
-from gi.repository import GLib, Gst  # noqa: E402
+# GStreamer is only needed to talk to devices; the choosing/switching logic
+# below works without it (and so does importing this module).
+try:
+    gi.require_version("Gst", "1.0")
+    from gi.repository import Gst
+except (ImportError, ValueError):
+    Gst = None
 
 AUTO = ""                   # setting: choose automatically (default)
 SYSTEM_DEFAULT = "@default"  # setting: whatever GNOME's Sound settings call the default
@@ -41,6 +46,8 @@ class Microphone:
 
 
 def _init():
+    if Gst is None:
+        raise ImportError("GStreamer (Gst typelib) is not installed")
     if not Gst.is_initialized():
         Gst.init(None)
 

@@ -1,5 +1,7 @@
 """MainWindow: editor, prompter view, control bar, and shortcuts."""
 
+import math
+
 import gi
 
 gi.require_version("Gtk", "4.0")
@@ -7,27 +9,51 @@ gi.require_version("Adw", "1")
 
 from gi.repository import Adw, Gdk, GLib, Gtk  # noqa: E402
 
+from teleprompter.countdown import Countdown  # noqa: E402
 from teleprompter.prompt_view import PromptView  # noqa: E402
 from teleprompter.script import Script, ScriptError  # noqa: E402
 from teleprompter.scroll_controller import ScrollController  # noqa: E402
 from teleprompter.settings import SettingsStore  # noqa: E402
 
 WPM_STEP = 10
+COUNTDOWN_INTERVAL_MS = 100
+CONTROLS_HIDE_DELAY_S = 3.0
 
 
 class MainWindow(Adw.ApplicationWindow):
     """The single application window: editor when empty, prompter when loaded."""
 
-    def __init__(self, application=None, script: Script | None = None) -> None:
+    def __init__(
+        self,
+        application=None,
+        script: Script | None = None,
+        settings_path: str | None = None,
+    ) -> None:
         super().__init__(application=application)
-        self.settings = SettingsStore()
+        self.settings = SettingsStore(path=settings_path)
         self.controller = ScrollController(wpm=self.settings.get("default_wpm"))
         self.prompt_view: PromptView | None = None
         self._overlay: Gtk.Overlay | None = None
         self._last_frame_us: int | None = None
+        self._countdown: Countdown | None = None
+        self._countdown_source: int | None = None
+        self.countdown_active: bool = False
+        self._hide_source: int | None = None
+        self.control_revealer: Gtk.Revealer | None = None
+        self.flip_h_button: Gtk.ToggleButton | None = None
+        self.flip_v_button: Gtk.ToggleButton | None = None
 
         self.set_default_size(1000, 700)
         self.set_title("Teleprompter")
+
+        css = Gtk.CssProvider()
+        css.load_from_string(
+            ".teleprompter-countdown { font-size: 96pt; font-weight: bold; "
+            "color: white; text-shadow: 0 0 24px rgba(0,0,0,0.8); }"
+        )
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
 
         self._toolbar = Adw.ToolbarView()
         self.set_content(self._toolbar)
@@ -161,11 +187,24 @@ class MainWindow(Adw.ApplicationWindow):
 
         self.play_button = Gtk.Button(icon_name="media-playback-start-symbolic")
         self.play_button.set_tooltip_text("Play/Pause (Space)")
-        self.play_button.connect("clicked", lambda *_: self.toggle_play())
+        self.play_button.connect("clicked", lambda *_: self.start_playback())
 
         scale = Gtk.Scale(adjustment=self.speed_adjustment)
         scale.set_draw_value(False)
         scale.set_hexpand(True)
+
+        self.flip_h_button = Gtk.ToggleButton(
+            icon_name="object-flip-horizontal-symbolic"
+        )
+        self.flip_h_button.set_tooltip_text("Flip horizontally (mirror rigs)")
+        self.flip_h_button.set_active(self.settings.get("flip_horizontal"))
+        self.flip_v_button = Gtk.ToggleButton(
+            icon_name="object-flip-vertical-symbolic"
+        )
+        self.flip_v_button.set_tooltip_text("Flip vertically (mirror rigs)")
+        self.flip_v_button.set_active(self.settings.get("flip_vertical"))
+        self.flip_h_button.connect("toggled", lambda *_: self._on_flip_changed())
+        self.flip_v_button.connect("toggled", lambda *_: self._on_flip_changed())
 
         control_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         control_bar.set_margin_top(12)
@@ -176,16 +215,30 @@ class MainWindow(Adw.ApplicationWindow):
         control_bar.append(self.play_button)
         control_bar.append(scale)
         control_bar.append(self.wpm_label)
+        control_bar.append(self.flip_h_button)
+        control_bar.append(self.flip_v_button)
 
         self.control_revealer = Gtk.Revealer(valign=Gtk.Align.END,
                                              transition_type=Gtk.RevealerTransitionType.SLIDE_UP)
         self.control_revealer.set_child(control_bar)
         self.control_revealer.set_reveal_child(True)
 
+        self.countdown_label = Gtk.Label()
+        self.countdown_label.add_css_class("teleprompter-countdown")
+        self.countdown_label.set_halign(Gtk.Align.CENTER)
+        self.countdown_label.set_valign(Gtk.Align.CENTER)
+        self.countdown_label.set_can_target(False)
+        self.countdown_label.set_visible(False)
+
         self._overlay = Gtk.Overlay()
         self._overlay.set_child(self.prompt_view)
         self._overlay.add_overlay(self.control_revealer)
+        self._overlay.add_overlay(self.countdown_label)
         self._toolbar.set_content(self._overlay)
+
+        motion = Gtk.EventControllerMotion()
+        motion.connect("motion", lambda *_: self._show_controls())
+        self._overlay.add_controller(motion)
 
         self.header_title.set_title("Teleprompter")
         self.header_title.set_subtitle(script.name)
@@ -203,6 +256,82 @@ class MainWindow(Adw.ApplicationWindow):
         self._update_play_icon()
         if self.controller.is_playing:
             self._last_frame_us = None
+
+    def start_playback(self) -> None:
+        """Countdown-aware play/pause, used by Space and the play button."""
+        if self.prompt_view is None:
+            return
+        if self.controller.is_playing:
+            self._cancel_countdown()
+            self.controller.pause()
+            self._update_play_icon()
+            self._show_controls()
+            return
+        if self.settings.get("countdown_enabled") and not self.countdown_active:
+            self._begin_countdown()
+        else:
+            self._start_scrolling()
+
+    def _begin_countdown(self) -> None:
+        self._countdown = Countdown(3.0)
+        self._countdown.start()
+        self.countdown_label.set_text("3")
+        self.countdown_label.set_visible(True)
+        self.countdown_active = True
+        self._countdown_source = GLib.timeout_add(
+            COUNTDOWN_INTERVAL_MS, self._on_countdown_tick
+        )
+
+    def _on_countdown_tick(self) -> bool:
+        assert self._countdown is not None
+        remaining = self._countdown.tick(COUNTDOWN_INTERVAL_MS / 1000.0)
+        if remaining is None:
+            self._end_countdown()
+            return GLib.SOURCE_REMOVE
+        self.countdown_label.set_text(str(max(1, math.ceil(remaining))))
+        return GLib.SOURCE_CONTINUE
+
+    def _end_countdown(self) -> None:
+        self.countdown_label.set_visible(False)
+        self.countdown_active = False
+        self._countdown_source = None
+        self._start_scrolling()
+
+    def _cancel_countdown(self) -> None:
+        if self._countdown_source is not None:
+            GLib.source_remove(self._countdown_source)
+            self._countdown_source = None
+        self.countdown_label.set_visible(False)
+        self.countdown_active = False
+
+    def _start_scrolling(self) -> None:
+        self.controller.play()
+        self._update_play_icon()
+        self._last_frame_us = None
+        if self._hide_source is not None:
+            GLib.source_remove(self._hide_source)
+        self._hide_source = GLib.timeout_add_seconds(
+            int(CONTROLS_HIDE_DELAY_S), self._hide_controls
+        )
+
+    def _hide_controls(self) -> bool:
+        self.control_revealer.set_reveal_child(False)
+        self._hide_source = None
+        return GLib.SOURCE_REMOVE
+
+    def _show_controls(self) -> None:
+        if self.control_revealer is not None:
+            self.control_revealer.set_reveal_child(True)
+
+    def _on_flip_changed(self) -> None:
+        if self.prompt_view is None:
+            return
+        self.prompt_view.apply_flip(
+            self.flip_h_button.get_active(), self.flip_v_button.get_active()
+        )
+        self.settings.set("flip_horizontal", self.flip_h_button.get_active())
+        self.settings.set("flip_vertical", self.flip_v_button.get_active())
+        self.settings.save()
 
     def _update_play_icon(self) -> None:
         icon = ("media-playback-pause-symbolic" if self.controller.is_playing
@@ -257,7 +386,7 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_space(self) -> bool:
         if self.prompt_view is None:
             return False  # let the editor keep its spaces
-        self.toggle_play()
+        self.start_playback()
         return True
 
     def _on_escape(self) -> bool:

@@ -17,8 +17,10 @@ Built with Python, GTK 4 and libadwaita, so it looks at home on GNOME and Fedora
   the top centre of the screen you're using (the monitor under the mouse) and
   stays above other windows. Hover to reveal its controls; Esc slides it away
   (and pauses).
-- **Adjustable speed**: slider and keyboard shortcuts, expressed in words per
-  minute (20–400), tweakable mid-read
+- **Adjustable speed**: a Speed slider next to Start in the editor, plus
+  keyboard shortcuts, drop-down buttons and tray scroll — all in words per
+  minute (20–400), tweakable mid-read. They stay in sync, and the slider's
+  value is remembered as your default speed for next time.
 - **Play/pause** with Space; click anywhere in the text to jump there
 - **In-window mode** (Settings → Prompter) shows the prompter in the editor
   window instead, with **fullscreen** for recording setups (F / Esc)
@@ -113,7 +115,7 @@ Via the gear button in the header bar (written to
 - Prompter: drop down from the top of the screen (default) or in the editor
   window; drop-down width, height and font size
 - 3-second countdown on/off
-- Default speed in words per minute
+- Default speed in words per minute (same value as the editor's Speed slider)
 
 ## Development
 

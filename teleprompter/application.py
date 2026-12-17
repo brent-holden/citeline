@@ -94,6 +94,7 @@ class Application(Adw.Application):
 
             self.dropdown = DropdownWindow(self.settings, application=self)
             self.dropdown.on_state_changed = lambda *_: self._sync_tray_menu()
+            self.dropdown.on_speed_changed = self._on_dropdown_speed
         return self.dropdown
 
     def start_prompter(self, script) -> None:
@@ -111,6 +112,18 @@ class Application(Adw.Application):
     def settings_changed(self, key: str) -> None:
         if self.dropdown is not None:
             self.dropdown.apply_settings()
+            if key == "default_wpm":
+                self.dropdown.set_speed(self.settings.get("default_wpm"))
+
+    def set_speed(self, wpm: float) -> None:
+        """Editor slider moved: apply live to the drop-down."""
+        if self.dropdown is not None and round(self.dropdown.controller.wpm) != round(wpm):
+            self.dropdown.set_speed(wpm)
+
+    def _on_dropdown_speed(self, wpm: float) -> None:
+        """Speed changed in the drop-down (keys/buttons/tray): move the editor slider."""
+        if self.editor is not None:
+            self.editor.sync_speed(wpm)
 
     # --- tray -------------------------------------------------------------------------
 

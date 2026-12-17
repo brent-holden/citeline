@@ -157,6 +157,65 @@ def test_tray_scroll_changes_speed(settings):
     run_app(settings, steps)
 
 
+def test_editor_slider_starts_at_saved_speed(settings):
+    settings.set("default_wpm", 175)
+
+    def steps(app):
+        assert app.editor.editor_speed.get_value() == 175
+        assert app.editor.editor_speed_label.get_text() == "175 wpm"
+        yield 10
+
+    run_app(settings, steps)
+
+
+def test_editor_slider_changes_dropdown_speed_live(settings):
+    def steps(app):
+        app.start_prompter(SCRIPT)
+        yield 50
+        app.editor.editor_speed.set_value(250)
+        assert app.dropdown.controller.wpm == 250
+        assert app.dropdown.wpm_label.get_text() == "250 wpm"
+        assert app.editor.editor_speed_label.get_text() == "250 wpm"
+
+    run_app(settings, steps)
+
+
+def test_dropdown_and_tray_speed_move_editor_slider(settings):
+    settings.set("default_wpm", 140)
+
+    def steps(app):
+        app.start_prompter(SCRIPT)
+        yield 50
+        app.dropdown.change_speed(+10)  # drop-down button / Up key
+        assert app.editor.editor_speed.get_value() == 150
+        app.on_tray_scroll(120)  # wheel down = slower
+        assert app.editor.editor_speed.get_value() == 140
+        assert app.dropdown.controller.wpm == 140
+
+    run_app(settings, steps)
+
+
+def test_editor_slider_speed_is_saved(settings):
+    def steps(app):
+        app.editor.editor_speed.set_value(222)
+        yield 700  # debounced save
+        assert SettingsStore(path=settings.path).get("default_wpm") == 222
+
+    run_app(settings, steps)
+
+
+def test_settings_dialog_speed_moves_slider(settings):
+    def steps(app):
+        app.start_prompter(SCRIPT)
+        yield 50
+        settings.set("default_wpm", 90)
+        app.editor._on_setting_changed("default_wpm", 90)
+        assert app.editor.editor_speed.get_value() == 90
+        assert app.dropdown.controller.wpm == 90
+
+    run_app(settings, steps)
+
+
 def test_tray_click_with_nothing_loaded_opens_editor(settings):
     def steps(app):
         app.editor.set_visible(False)

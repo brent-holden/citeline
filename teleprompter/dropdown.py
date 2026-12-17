@@ -76,6 +76,7 @@ class DropdownWindow(Gtk.Window):
         self._xid: int | None = None
         self._pos = None
         self.on_state_changed = None  # callback(window), e.g. to update the tray menu
+        self.on_speed_changed = None  # callback(wpm) when the user changes speed here
 
         self.add_css_class("teleprompter-dropdown")
         self.set_title("Teleprompter")
@@ -236,7 +237,14 @@ class DropdownWindow(Gtk.Window):
         self.prompt_view.queue_draw()
 
     def change_speed(self, delta: float) -> None:
-        self.controller.set_speed(self.controller.wpm + delta)
+        """User changed speed here (keys/buttons/tray scroll): tell listeners."""
+        self.set_speed(self.controller.wpm + delta)
+        if self.on_speed_changed:
+            self.on_speed_changed(self.controller.wpm)
+
+    def set_speed(self, wpm: float) -> None:
+        """Set speed from outside (e.g. the editor slider); doesn't call back."""
+        self.controller.set_speed(wpm)
         self.wpm_label.set_text(self._wpm_text())
 
     def _wpm_text(self) -> str:

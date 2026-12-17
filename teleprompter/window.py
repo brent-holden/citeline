@@ -12,7 +12,7 @@ from gi.repository import Adw, Gdk, GLib, Gtk  # noqa: E402
 from teleprompter.countdown import Countdown  # noqa: E402
 from teleprompter.prompt_view import PromptView  # noqa: E402
 from teleprompter.script import Script, ScriptError  # noqa: E402
-from teleprompter.scroll_controller import ScrollController  # noqa: E402
+from teleprompter.scroll_controller import MAX_WPM, MIN_WPM, ScrollController  # noqa: E402
 from teleprompter.settings import SettingsStore  # noqa: E402
 from teleprompter.settings_dialog import SettingsDialog  # noqa: E402
 
@@ -140,16 +140,65 @@ class MainWindow(Adw.ApplicationWindow):
         scrolled.set_child(self.editor_view)
         box.append(scrolled)
 
+        # Speed slider + Start, under the script
+        self.editor_speed = Gtk.Adjustment(
+            value=self.settings.get("default_wpm"), lower=MIN_WPM, upper=MAX_WPM,
+            step_increment=1, page_increment=WPM_STEP,
+        )
+        self.editor_speed_scale = Gtk.Scale(adjustment=self.editor_speed, hexpand=True)
+        self.editor_speed_scale.set_draw_value(False)
+        self.editor_speed_scale.set_tooltip_text("Reading speed — changes apply live while reading")
+        for mark in (100, 200, 300):
+            self.editor_speed_scale.add_mark(mark, Gtk.PositionType.BOTTOM, None)
+        self.editor_speed_label = Gtk.Label(label=f"{int(self.editor_speed.get_value())} wpm")
+        self.editor_speed_label.set_width_chars(8)
+        self.editor_speed_label.set_xalign(1.0)
+        self.editor_speed.connect("value-changed", self._on_editor_speed_changed)
+
         self.start_button = Gtk.Button(label="Start")
         self.start_button.add_css_class("suggested-action")
-        self.start_button.set_halign(Gtk.Align.END)
         self.start_button.connect("clicked", lambda *_: self._on_start_from_editor())
-        box.append(self.start_button)
+
+        bottom = Gtk.Box(spacing=12)
+        speed_caption = Gtk.Label(label="Speed")
+        speed_caption.add_css_class("dim-label")
+        bottom.append(speed_caption)
+        bottom.append(self.editor_speed_scale)
+        bottom.append(self.editor_speed_label)
+        bottom.append(self.start_button)
+        box.append(bottom)
 
         self.editor_box = box
         self._toolbar.set_content(box)
         self.header_title.set_title("Teleprompter")
         self.header_title.set_subtitle("")
+
+    def _on_editor_speed_changed(self, adjustment) -> None:
+        wpm = int(round(adjustment.get_value()))
+        self.editor_speed_label.set_text(f"{wpm} wpm")
+        self.controller.set_speed(wpm)  # in-window prompter picks it up on Start
+        if self.settings.get("default_wpm") != wpm:
+            self.settings.set("default_wpm", wpm)
+            self._schedule_settings_save()
+        app = self.get_application()
+        if app is not None and hasattr(app, "set_speed"):
+            app.set_speed(wpm)
+
+    def sync_speed(self, wpm: float) -> None:
+        """Move the editor slider to match a speed changed elsewhere."""
+        if getattr(self, "editor_speed", None) is not None and round(self.editor_speed.get_value()) != round(wpm):
+            self.editor_speed.set_value(wpm)
+
+    def _schedule_settings_save(self) -> None:
+        # Dragging fires many value-changed signals; write the file once it settles.
+        if getattr(self, "_save_source", None):
+            GLib.source_remove(self._save_source)
+        self._save_source = GLib.timeout_add(400, self._save_settings_now)
+
+    def _save_settings_now(self) -> bool:
+        self._save_source = None
+        self.settings.save()
+        return GLib.SOURCE_REMOVE
 
     def _on_start_from_editor(self) -> bool:
         if self.prompt_view is not None:
@@ -435,6 +484,8 @@ class MainWindow(Adw.ApplicationWindow):
         dialog.present(self)
 
     def _on_setting_changed(self, key: str, value) -> None:
+        if key == "default_wpm":
+            self.sync_speed(value)
         app = self.get_application()
         if app is not None and hasattr(app, "settings_changed"):
             app.settings_changed(key)

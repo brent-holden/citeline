@@ -66,6 +66,34 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.color_button.connect("notify::rgba", lambda *_: self._changed("text_color"))
         typography.add(self._row("Text color", self.color_button))
 
+        # --- Prompter (display) ----------------------------------------------
+        display = Adw.PreferencesGroup(title="Prompter")
+        page.add(display)
+
+        self._modes = [("dropdown", "Drop down from the top of the screen"),
+                       ("window", "In the editor window")]
+        self.display_mode_drop = Gtk.DropDown.new_from_strings([label for _, label in self._modes])
+        keys = [key for key, _ in self._modes]
+        if store.get("display_mode") in keys:
+            self.display_mode_drop.set_selected(keys.index(store.get("display_mode")))
+        self.display_mode_drop.connect("notify::selected", lambda *_: self._changed("display_mode"))
+        display.add(self._row("Show the prompter", self.display_mode_drop))
+
+        self.dropdown_width_spin = Gtk.SpinButton.new_with_range(360, 2000, 10)
+        self.dropdown_width_spin.set_value(store.get("dropdown_width"))
+        self.dropdown_width_spin.connect("value-changed", lambda *_: self._changed("dropdown_width"))
+        display.add(self._row("Drop-down width", self.dropdown_width_spin))
+
+        self.dropdown_height_spin = Gtk.SpinButton.new_with_range(120, 1000, 10)
+        self.dropdown_height_spin.set_value(store.get("dropdown_height"))
+        self.dropdown_height_spin.connect("value-changed", lambda *_: self._changed("dropdown_height"))
+        display.add(self._row("Drop-down height", self.dropdown_height_spin))
+
+        self.dropdown_font_spin = Gtk.SpinButton.new_with_range(12, 120, 1)
+        self.dropdown_font_spin.set_value(store.get("dropdown_font_size"))
+        self.dropdown_font_spin.connect("value-changed", lambda *_: self._changed("dropdown_font_size"))
+        display.add(self._row("Drop-down font size", self.dropdown_font_spin))
+
         # --- Behavior ---------------------------------------------------------
         behavior = Adw.PreferencesGroup(title="Behavior")
         page.add(behavior)
@@ -101,6 +129,10 @@ class SettingsDialog(Adw.PreferencesDialog):
             "text_color": self.color_button.get_rgba().to_string(),
             "countdown_enabled": self.countdown_switch.get_active(),
             "default_wpm": int(self.default_wpm_spin.get_value()),
+            "display_mode": self._modes[self.display_mode_drop.get_selected()][0],
+            "dropdown_width": int(self.dropdown_width_spin.get_value()),
+            "dropdown_height": int(self.dropdown_height_spin.get_value()),
+            "dropdown_font_size": int(self.dropdown_font_spin.get_value()),
         }[key]
         self.store.set(key, value)
         self.store.save()

@@ -29,9 +29,10 @@ class MainWindow(Adw.ApplicationWindow):
         application=None,
         script: Script | None = None,
         settings_path: str | None = None,
+        settings: SettingsStore | None = None,
     ) -> None:
         super().__init__(application=application)
-        self.settings = SettingsStore(path=settings_path)
+        self.settings = settings or SettingsStore(path=settings_path)
         self.controller = ScrollController(wpm=self.settings.get("default_wpm"))
         self.prompt_view: PromptView | None = None
         self._overlay: Gtk.Overlay | None = None
@@ -164,8 +165,31 @@ class MainWindow(Adw.ApplicationWindow):
 
     # --- prompter state ------------------------------------------------------------
 
+    def _dropdown_host(self):
+        """The application, when scripts should play in its drop-down prompter."""
+        app = self.get_application()
+        if app is not None and getattr(app, "uses_dropdown", False):
+            return app
+        return None
+
     def set_script(self, script: Script) -> None:
-        """Load a script and swap the window into prompter mode."""
+        """Load a script: into the drop-down (dropdown mode) or this window."""
+        host = self._dropdown_host()
+        if host is not None:
+            if self.prompt_view is not None:
+                self._show_editor()
+            current = self.editor_buffer.get_text(
+                self.editor_buffer.get_start_iter(), self.editor_buffer.get_end_iter(), False
+            )
+            if current != script.text:
+                self.editor_buffer.set_text(script.text)
+            self.header_title.set_subtitle(script.name)
+            host.start_prompter(script)
+            return
+        self._load_into_window(script)
+
+    def _load_into_window(self, script: Script) -> None:
+        """Swap this window into prompter mode."""
         self.controller.pause()
         self.controller.set_word_count(script.word_count)
         self.controller.jump_to_fraction(0.0)
@@ -404,10 +428,16 @@ class MainWindow(Adw.ApplicationWindow):
     # --- settings --------------------------------------------------------------------------
 
     def _on_settings_clicked(self) -> None:
+        self.open_settings()
+
+    def open_settings(self) -> None:
         dialog = SettingsDialog(self.settings, on_change=self._on_setting_changed)
         dialog.present(self)
 
     def _on_setting_changed(self, key: str, value) -> None:
+        app = self.get_application()
+        if app is not None and hasattr(app, "settings_changed"):
+            app.settings_changed(key)
         if self.prompt_view is None:
             return
         if key in ("font_family", "font_size", "line_spacing"):
@@ -422,6 +452,9 @@ class MainWindow(Adw.ApplicationWindow):
     # --- open file ------------------------------------------------------------------------
 
     def _on_open_clicked(self, button) -> None:
+        self.open_file_dialog()
+
+    def open_file_dialog(self) -> None:
         dialog = Gtk.FileDialog()
         dialog.open(self, None, self._on_open_response, None)
 

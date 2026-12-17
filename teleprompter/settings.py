@@ -14,6 +14,11 @@ DEFAULTS: dict = {
     "flip_vertical": False,
     "countdown_enabled": True,
     "default_wpm": 140,
+    # "dropdown": slide down from the top of the screen; "window": in the editor window
+    "display_mode": "dropdown",
+    "dropdown_width": 720,
+    "dropdown_height": 220,
+    "dropdown_font_size": 30,
 }
 
 _GROUP = "Settings"

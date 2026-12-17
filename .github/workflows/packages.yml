@@ -14,7 +14,7 @@ jobs:
         run: |
           dnf install -y --setopt=install_weak_deps=False \
             rpm-build python3-devel python3-gobject gobject-introspection gtk4 libadwaita \
-            python3-pytest git desktop-file-utils libappstream-glib
+            python3-pytest dbus-daemon git desktop-file-utils libappstream-glib
       - uses: actions/checkout@v7
       - name: Build RPM (%check runs the test suite)
         run: bash packaging/build-rpm.sh

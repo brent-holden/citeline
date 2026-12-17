@@ -1,0 +1,148 @@
+"""PromptView: custom GTK4 widget that renders the scrolling script."""
+
+from gi.repository import Gdk, GObject, Gtk, Pango
+
+# Fraction of the viewport height kept blank above/below the reading line.
+PAD_FRACTION = 0.25
+
+
+class PromptView(Gtk.Widget):
+    """Draws the script text offset by the scroll position.
+
+    Emits "jump-requested" (fraction: float) when the user clicks the view;
+    the fraction corresponds to the script line under the cursor.
+    """
+
+    __gsignals__ = {
+        "jump-requested": (GObject.SignalFlags.RUN_FIRST, None, (float,)),
+    }
+
+    def __init__(
+        self,
+        script,
+        controller,
+        font_family: str = "Sans",
+        font_size: int = 48,
+        line_spacing: float = 1.4,
+        flip_horizontal: bool = False,
+        flip_vertical: bool = False,
+    ) -> None:
+        super().__init__()
+        self.script = script
+        self.controller = controller
+        self.flip_horizontal = bool(flip_horizontal)
+        self.flip_vertical = bool(flip_vertical)
+        self.text_color = Gdk.RGBA()
+        self.text_color.parse("#ffffff")
+
+        self._font_family = font_family
+        self._font_size = int(font_size)
+        self._line_spacing = float(line_spacing)
+
+        self._layout: Pango.Layout | None = None
+        self._layout_width = -1
+        self._layout_height = 0.0
+
+        click = Gtk.GestureClick()
+        click.connect("released", self._on_click_released)
+        self.add_controller(click)
+
+    # --- configuration -----------------------------------------------------
+
+    def apply_typography(
+        self, font_family: str, font_size: int, line_spacing: float
+    ) -> None:
+        """Change font/spacing; forces a re-layout on the next draw/measure."""
+        self._font_family = font_family
+        self._font_size = int(font_size)
+        self._line_spacing = float(line_spacing)
+        self._layout = None
+        self._layout_width = -1
+        self.queue_draw()
+
+    def apply_flip(self, flip_horizontal: bool, flip_vertical: bool) -> None:
+        self.flip_horizontal = bool(flip_horizontal)
+        self.flip_vertical = bool(flip_vertical)
+        self.queue_draw()
+
+    def set_text_color(self, color: Gdk.RGBA) -> None:
+        self.text_color = color
+        self.queue_draw()
+
+    # --- layout --------------------------------------------------------------
+
+    def _font_description(self) -> Pango.FontDescription:
+        desc = Pango.FontDescription.new()
+        desc.set_family(self._font_family)
+        desc.set_size(self._font_size * Pango.SCALE)
+        return desc
+
+    def _layout_for(self, width_px: int):
+        """Return a cached Pango.Layout wrapped at width_px, syncing the controller."""
+        width_px = max(1, int(width_px))
+        if self._layout is not None and self._layout_width == width_px:
+            return self._layout
+        layout = self.create_pango_layout(self.script.text)
+        layout.set_font_description(self._font_description())
+        layout.set_width(width_px * Pango.SCALE)
+        layout.set_line_spacing(self._line_spacing)
+        self._layout = layout
+        self._layout_width = width_px
+        self._layout_height = layout.get_pixel_size().height
+        self.controller.set_total_height(float(self._layout_height))
+        return layout
+
+    # --- geometry --------------------------------------------------------------
+
+    def fraction_from_y(self, y: float) -> float:
+        """Map a widget-local y coordinate to a fraction of the script.
+
+        The line under the cursor (accounting for the current scroll offset
+        and the top padding) becomes the jump target. Clamped to 0..1.
+        """
+        total = self._layout_height
+        if total <= 0:
+            return 0.0
+        height = float(self.get_height() or 1)
+        if self.flip_vertical:
+            y = height - y
+        text_y = y - PAD_FRACTION * height + self.controller.position_px
+        fraction = text_y / total
+        return max(0.0, min(1.0, fraction))
+
+    # --- GTK virtual methods ----------------------------------------------------
+
+    def do_measure(self, orientation, for_size: int):
+        width = for_size if for_size and for_size > 0 else 640
+        layout = self._layout_for(width)
+        text_width, text_height = layout.get_pixel_size()
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            return (min(1, text_width), max(1, text_width), -1, -1)
+        return (1, max(1, text_height), -1, -1)
+
+    def do_snapshot(self, snapshot) -> None:
+        width = self.get_width() or 1
+        height = self.get_height() or 1
+        layout = self._layout_for(width)
+
+        # Mirror transforms for beam-splitter rigs: the whole render —
+        # scroll motion included — is mirrored, so order the transforms to
+        # wrap the widget and apply the scroll translate inside them.
+        if self.flip_horizontal or self.flip_vertical:
+            snapshot.translate(
+                width if self.flip_horizontal else 0,
+                height if self.flip_vertical else 0,
+            )
+            snapshot.scale(
+                -1 if self.flip_horizontal else 1,
+                -1 if self.flip_vertical else 1,
+            )
+
+        padding = PAD_FRACTION * height
+        snapshot.translate(0, padding - self.controller.position_px)
+        snapshot.append_layout(layout, self.text_color)
+
+    # --- input --------------------------------------------------------------------
+
+    def _on_click_released(self, gesture, n_press, x, y) -> None:
+        self.emit("jump-requested", self.fraction_from_y(y))

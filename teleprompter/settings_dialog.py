@@ -13,8 +13,19 @@ from gi.repository import Adw, Gdk, Gtk, Pango, PangoCairo  # noqa: E402
 from teleprompter.settings import SettingsStore  # noqa: E402
 
 
+GSTREAMER_MISSING = "Needs GStreamer (gir1.2-gstreamer-1.0 / gstreamer1) to list microphones"
+
+
+def _default_mic_monitor(on_changed):
+    from teleprompter.speech.microphones import MicrophoneMonitor
+    return MicrophoneMonitor(on_changed=on_changed)
+
+
 class SettingsDialog(Adw.PreferencesDialog):
     """Write-through settings dialog: every change is saved immediately."""
+
+    # Swappable for tests; raises ImportError/ValueError without GStreamer.
+    mic_monitor_factory = staticmethod(_default_mic_monitor)
 
     def __init__(
         self,
@@ -165,10 +176,17 @@ class SettingsDialog(Adw.PreferencesDialog):
     # --- microphone ------------------------------------------------------------
 
     def _populate_microphones(self) -> None:
-        from teleprompter.speech.microphones import MicrophoneMonitor
-
         if self._mic_monitor is None:
-            self._mic_monitor = MicrophoneMonitor(on_changed=self._populate_microphones)
+            try:
+                self._mic_monitor = self.mic_monitor_factory(self._populate_microphones)
+            except (ImportError, ValueError):  # no GStreamer typelib
+                self._mic_ids = [""]
+                self._mic_updating = True
+                self.mic_row.set_model(Gtk.StringList.new(["System default"]))
+                self._mic_updating = False
+                self.mic_row.set_subtitle(GSTREAMER_MISSING)
+                self.test_button.set_sensitive(False)
+                return False
         mics = self._mic_monitor.list()
         default = next((m for m in mics if m.is_default), None)
         labels = [f"System default ({default.name})" if default else "System default"]

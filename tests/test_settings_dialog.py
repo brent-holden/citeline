@@ -69,15 +69,18 @@ class FakeMicMonitor:
         pass
 
 
+class Mic:  # stands in for speech.microphones.Microphone (no GStreamer needed)
+    def __init__(self, id, name, is_default):
+        self.id, self.name, self.is_default = id, name, is_default
+
+
 @pytest.fixture
 def fake_mics(monkeypatch):
-    from teleprompter.speech import microphones
-    from teleprompter.speech.microphones import Microphone
     FakeMicMonitor.mics = [
-        Microphone("alsa_input.dock", "Logi Dock Digital", True),
-        Microphone("alsa_input.brio", "MX Brio", False),
+        Mic("alsa_input.dock", "Logi Dock Digital", True),
+        Mic("alsa_input.brio", "MX Brio", False),
     ]
-    monkeypatch.setattr(microphones, "MicrophoneMonitor", FakeMicMonitor)
+    monkeypatch.setattr(SettingsDialog, "mic_monitor_factory", staticmethod(FakeMicMonitor))
     return FakeMicMonitor
 
 
@@ -112,10 +115,19 @@ def test_saved_but_unplugged_microphone_is_kept(tmp_path, fake_mics):
 
 
 def test_hotplug_refreshes_the_list(tmp_path, fake_mics):
-    from teleprompter.speech.microphones import Microphone
     d, store = make_dialog(tmp_path)
     d.mic_row.set_selected(2)  # MX Brio
-    fake_mics.mics.append(Microphone("alsa_input.usb-yeti", "Yeti", False))
+    fake_mics.mics.append(Mic("alsa_input.usb-yeti", "Yeti", False))
     d._mic_monitor.on_changed()
     assert "Yeti" in mic_labels(d)
     assert d.selected_microphone() == "alsa_input.brio"  # selection survives
+
+
+def test_dialog_works_without_gstreamer(tmp_path, monkeypatch):
+    def no_gst(on_changed):
+        raise ValueError("Namespace Gst not available")
+    monkeypatch.setattr(SettingsDialog, "mic_monitor_factory", staticmethod(no_gst))
+    d, store = make_dialog(tmp_path)
+    assert mic_labels(d) == ["System default"]
+    assert "GStreamer" in d.mic_row.get_subtitle()
+    assert not d.test_button.get_sensitive()

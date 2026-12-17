@@ -4,8 +4,11 @@ import pytest
 
 import gi
 
-gi.require_version("Gst", "1.0")
-from gi.repository import Gst  # noqa: E402
+try:
+    gi.require_version("Gst", "1.0")
+    from gi.repository import Gst
+except (ImportError, ValueError):
+    pytest.skip("GStreamer typelib not installed", allow_module_level=True)
 
 from teleprompter.speech import microphones  # noqa: E402
 from teleprompter.speech.microphones import (  # noqa: E402
@@ -14,6 +17,12 @@ from teleprompter.speech.microphones import (  # noqa: E402
 from tests.loop import pump_until  # noqa: E402
 
 Gst.init(None)
+
+
+def need_elements(*names):
+    missing = [n for n in names if Gst.ElementFactory.find(n) is None]
+    if missing:
+        pytest.skip(f"GStreamer elements missing: {missing}")
 
 
 class FakeElement:
@@ -111,6 +120,7 @@ def test_mics_sorted_default_first(monkeypatch):
 
 @pytest.mark.parametrize("wave, expect_loud", [("sine", True), ("silence", False)])
 def test_level_meter(wave, expect_loud):
+    need_elements("audiotestsrc", "audioconvert", "level", "fakesink")
     levels = []
     meter = LevelMeter("", levels.append, source=f"audiotestsrc wave={wave} volume=0.8 is-live=true")
     meter.start()

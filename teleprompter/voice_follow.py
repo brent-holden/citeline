@@ -21,15 +21,28 @@ def _default_listener(spec, **callbacks):
     return Listener(spec, **callbacks)
 
 
+GSTREAMER_MISSING = ("GStreamer isn't installed (needed for the microphone): install "
+                     "gstreamer1-plugins-good, or gir1.2-gstreamer-1.0 and gstreamer1.0-pulseaudio")
+
+
 def _default_resolver(mic_id):
-    from teleprompter.speech.microphones import resolve
+    try:
+        from teleprompter.speech.microphones import resolve
+    except (ImportError, ValueError):
+        return "pulsesrc", None
     return resolve(mic_id)
 
 
 def _default_engine_check():
     from teleprompter.speech.engine import engine_available
-    from teleprompter.speech.listener import capture_available
-    return engine_available() or capture_available()
+    problem = engine_available()
+    if problem:
+        return problem
+    try:
+        from teleprompter.speech.listener import capture_available
+    except (ImportError, ValueError):  # gi: "Namespace Gst not available"
+        return GSTREAMER_MISSING
+    return capture_available()
 
 
 class VoiceFollow:

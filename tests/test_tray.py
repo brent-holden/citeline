@@ -6,6 +6,7 @@ import subprocess
 import pytest
 from gi.repository import Gio, GLib
 
+from tests.loop import pump_until
 from teleprompter.tray import ITEM_PATH, MENU_PATH, SEPARATOR, MenuItem, Tray, TrayMenu
 
 WATCHER_XML = """
@@ -78,14 +79,6 @@ def connect(address):
         Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION,
         None, None,
     )
-
-
-def pump_until(predicate, timeout_s=5.0):
-    ctx = GLib.MainContext.default()
-    end = GLib.get_monotonic_time() + int(timeout_s * 1e6)
-    while not predicate() and GLib.get_monotonic_time() < end:
-        ctx.iteration(False)
-    return predicate()
 
 
 def call(conn, dest, path, iface, method, params):
@@ -165,8 +158,12 @@ def test_clicks_scroll_and_menu_reach_callbacks(tray_setup):
 def test_layout_updated_signal_after_relabel(tray_setup):
     tray, host, _w, _e = tray_setup
     seen = []
-    host.signal_subscribe(tray.bus_name, "com.canonical.dbusmenu", "LayoutUpdated", MENU_PATH, None,
+    # Subscribe by path (not the well-known name, whose owner GDBus resolves
+    # asynchronously), then make a round trip: the bus handles a connection's
+    # messages in order, so the match rule is in place before we emit.
+    host.signal_subscribe(None, "com.canonical.dbusmenu", "LayoutUpdated", MENU_PATH, None,
                           Gio.DBusSignalFlags.NONE, lambda *a: seen.append(a[5].unpack()))
+    call(host, tray.bus_name, MENU_PATH, "com.canonical.dbusmenu", "AboutToShow", GLib.Variant("(i)", (0,)))
     tray.menu.set_label(1, "Hide Prompter")
     tray.update_menu()
     assert pump_until(lambda: seen)

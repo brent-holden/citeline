@@ -9,27 +9,13 @@ if not have_display():
 
 from gi.repository import GLib, Gtk  # noqa: E402
 
+from tests.loop import pump_for, pump_until  # noqa: E402
 from teleprompter.dropdown import HIDDEN, SHOWN, DropdownWindow  # noqa: E402
 from teleprompter.overlay import SLIDE_MS  # noqa: E402
 from teleprompter.script import Script  # noqa: E402
 from teleprompter.settings import SettingsStore  # noqa: E402
 
 SCRIPT = Script("one two three four five six seven eight nine ten " * 20, "t.txt")
-
-
-def pump_for(ms):
-    ctx = GLib.MainContext.default()
-    end = GLib.get_monotonic_time() + ms * 1000
-    while GLib.get_monotonic_time() < end:
-        ctx.iteration(False)
-
-
-def pump_until(predicate, timeout_ms=3000):
-    ctx = GLib.MainContext.default()
-    end = GLib.get_monotonic_time() + timeout_ms * 1000
-    while not predicate() and GLib.get_monotonic_time() < end:
-        ctx.iteration(False)
-    return predicate()
 
 
 @pytest.fixture

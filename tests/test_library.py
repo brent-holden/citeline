@@ -95,3 +95,47 @@ def test_corrupt_recent_file(tmp_path):
     with open(library.recent_path(), "w") as f:
         json.dump([1, None, make(tmp_path, "ok.txt")], f)
     assert library.recent_files() == [str(tmp_path / "ok.txt")]
+
+
+def test_draft_keeps_whitespace_exactly():
+    library.save_draft("  indented\n\n\ttabbed\n")
+    assert library.load_draft() == "  indented\n\n\ttabbed\n"
+
+
+def test_draft_write_is_atomic(tmp_path):
+    library.save_draft("first")
+    library.save_draft("second")
+    assert library.load_draft() == "second"
+    assert sorted(os.listdir(library.data_dir())) == ["draft.txt"]   # no .tmp left behind
+
+
+def test_recent_deduplicates_relative_and_absolute(tmp_path, monkeypatch):
+    a = make(tmp_path, "a.txt")
+    b = make(tmp_path, "b.txt")
+    monkeypatch.chdir(tmp_path)
+    library.add_recent(a)
+    library.add_recent(b)
+    library.add_recent("a.txt")
+    assert library.recent_files() == [a, b]
+
+
+def test_remove_recent_keeps_the_order_of_the_rest(tmp_path):
+    a, b, c = (make(tmp_path, n) for n in ("a.txt", "b.txt", "c.txt"))
+    for p in (a, b, c):
+        library.add_recent(p)
+    library.remove_recent(b)
+    assert library.recent_files() == [c, a]
+
+
+def test_remove_recent_of_an_unknown_path_is_harmless(tmp_path):
+    a = make(tmp_path, "a.txt")
+    library.add_recent(a)
+    library.remove_recent(str(tmp_path / "never.txt"))
+    assert library.recent_files() == [a]
+
+
+def test_directories_are_not_listed_as_recent(tmp_path):
+    folder = tmp_path / "folder"
+    folder.mkdir()
+    library.add_recent(str(folder))
+    assert library.recent_files() == []

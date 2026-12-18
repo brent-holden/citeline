@@ -17,6 +17,7 @@ class Countdown:
     def start(self) -> None:
         self._remaining = self._duration
         self._active = True
+        self._finished = False
 
     def tick(self, dt: float) -> "float | None":
         """Advance the countdown by dt seconds.

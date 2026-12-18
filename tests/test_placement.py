@@ -192,3 +192,138 @@ def test_setup_makes_an_overlay(settings, monkeypatch):
     p.x11 = FakeX11()
     assert p.setup() and p.active and p.x11.overlays == [7]
     assert p.setup() and p.x11.overlays == [7]  # once
+
+
+# --- audit: multi-monitor, HiDPI, offset clamping --------------------------------------------------
+
+def test_chosen_monitor_works_without_a_pointer(settings):
+    settings.set("dropdown_monitor", "DP-2")
+    assert placed(settings, pointer=None).monitor() is RIGHT
+
+
+def test_pointer_off_every_monitor_falls_back_to_the_first(settings):
+    assert placed(settings, pointer=(99999, 99999)).monitor() is LEFT
+
+
+def test_pointer_on_the_boundary_belongs_to_the_right_monitor(settings):
+    assert placed(settings, pointer=(1919, 0)).monitor() is LEFT
+    assert placed(settings, pointer=(1920, 0)).monitor() is RIGHT
+
+
+def test_pointer_is_in_device_pixels_on_hidpi(settings):
+    left = FakeMonitor("eDP-1", 0, 1536, scale=2)       # 3072 device px wide
+    right = FakeMonitor("DP-1", 1536, 1920, scale=2)
+    p = placed(settings, pointer=(3000, 100), monitors=(left, right))
+    assert p.monitor() is left                          # 3000 < 1536 * 2
+    p = placed(settings, pointer=(3100, 100), monitors=(left, right))
+    assert p.monitor() is right
+
+
+def test_compute_on_the_chosen_second_monitor(settings):
+    settings.set("dropdown_monitor", "DP-2")
+    pos = placed(settings, pointer=(100, 100)).compute()
+    assert pos.x == 1920 + (2560 - 720) // 2
+    assert pos.shown_y == 0 and pos.hidden_y == -220
+
+
+def test_compute_clamps_the_offset_to_the_monitor(settings):
+    settings.set("dropdown_monitor", "DP-2")
+    settings.set("dropdown_offset", 4000)
+    assert placed(settings).compute().x == 1920 + 2560 - 720
+    settings.set("dropdown_offset", -4000)
+    assert placed(settings).compute().x == 1920       # not onto the left monitor
+
+
+def test_compute_uses_the_window_scale(settings):
+    p = pl.Placement(FakeWindow([LEFT], scale=2), settings)
+    p.x11, p.xid = FakeX11(), 42
+    pos = p.compute()
+    assert pos.x == (1920 - 720) // 2 * 2 and pos.shown_y == 64 and pos.hidden_y == 64 - 440
+
+
+def test_compute_without_a_workarea_uses_the_monitor_top(settings):
+    class Old(FakeMonitor):
+        get_workarea = None
+
+    mon = Old("VGA-1", 0, 1920, top=32)
+    pos = placed(settings, monitors=(mon,)).compute()
+    assert pos.shown_y == 0
+
+
+def test_size_changes_are_used_on_reposition(settings):
+    p = placed(settings, pointer=(100, 100))
+    settings.set("dropdown_width", 1000)
+    p.reposition()
+    assert p.x11.moves[-1] == (42, (1920 - 1000) // 2, 32)
+
+
+def test_reposition_follows_a_monitor_change(settings):
+    p = placed(settings, pointer=(100, 100))
+    p.reposition()
+    settings.set("dropdown_monitor", "DP-2")
+    p.reposition()
+    assert p.x11.moves[-1] == (42, 1920 + (2560 - 720) // 2, 0)
+    assert p.current_y == 0
+
+
+def test_nudge_before_any_position_does_nothing(settings):
+    p = placed(settings, pointer=(100, 100))
+    p.nudge(50)
+    assert p.x11.moves == []
+
+
+def test_nudge_is_relative_to_the_saved_position_not_cumulative(settings):
+    p = placed(settings, pointer=(100, 100))
+    p.reposition()
+    p.nudge(10)
+    p.nudge(30)                               # drag-update reports the total so far
+    assert p.x11.moves[-1] == (42, 630, 32)
+
+
+def test_slide_in_while_hiding_starts_where_it_is(settings):
+    p = placed(settings, pointer=(100, 100))
+    p.reposition()
+    p.current_y = -100                        # half way up
+    done = []
+    p.slide_in(False, lambda: done.append(1))
+    assert p.x11.moves[-1] == (42, 600, -100)
+    assert pump_until(lambda: done, timeout_ms=SLIDE_MS * 10)
+    assert p.current_y == 32
+
+
+def test_slide_y_positions_are_monotonic(settings):
+    p = placed(settings, pointer=(100, 100))
+    done = []
+    p.slide_in(True, lambda: done.append(1))
+    assert pump_until(lambda: done, timeout_ms=SLIDE_MS * 10)
+    ys = [y for _xid, _x, y in p.x11.moves]
+    assert ys == sorted(ys)
+    assert ys[0] == -188 and ys[-1] == 32
+
+
+def test_setup_without_libx11_is_not_active(settings, monkeypatch):
+    monkeypatch.setattr(pl, "x11_xid", lambda surface: 7)
+
+    def no_display():
+        raise OSError("cannot open X display")
+
+    monkeypatch.setattr(pl, "X11", no_display)
+
+    class W(FakeWindow):
+        def get_surface(self):
+            return object()
+
+    p = pl.Placement(W([LEFT]), settings)
+    assert p.setup() is False and not p.active
+
+
+def test_x11_xid_of_a_non_x11_surface_is_none():
+    assert pl.x11_xid(object()) is None
+
+
+def test_monitor_label_uses_the_description_without_a_model():
+    class Described(FakeMonitor):
+        def get_description(self):
+            return "Built-in display"
+
+    assert pl.monitor_label(Described("eDP-1", 0, 10, model=None)) == "Built-in display (eDP-1)"

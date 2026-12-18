@@ -77,3 +77,21 @@ def test_offset_never_pushes_the_panel_off_the_monitor():
     far_left = drop_position(1920, 2560, 0, 1, 720, 220, offset=-99999)
     assert far_right.x == 1920 + 2560 - 720
     assert far_left.x == 1920
+
+
+def test_panel_wider_than_the_monitor_sits_at_its_left_edge():
+    pos = drop_position(1920, 1280, 0, 1, 2000, 220, offset=300)
+    assert pos.x == 1920
+
+
+def test_offset_clamping_at_2x_scale():
+    pos = drop_position(0, 1920, 32, 2, 720, 220, offset=5000)
+    assert pos.x == (1920 - 720) * 2
+
+
+def test_monitor_left_of_the_primary():
+    # negative monitor_x (a screen to the left of the primary one)
+    pos = drop_position(-1920, 1920, 0, 1, 720, 220)
+    assert pos.x == -1920 + (1920 - 720) // 2
+    far_left = drop_position(-1920, 1920, 0, 1, 720, 220, offset=-9999)
+    assert far_left.x == -1920

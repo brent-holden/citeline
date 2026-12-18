@@ -145,7 +145,7 @@ class MainWindow(Adw.ApplicationWindow):
         add("space", lambda *_: self._on_space())
         add("Up", lambda *_: self._on_speed_step(+WPM_STEP))
         add("Down", lambda *_: self._on_speed_step(-WPM_STEP))
-        add("f", lambda *_: self.toggle_fullscreen())
+        add("f", lambda *_: self._on_f())
         add("Escape", lambda *_: self._on_escape())
         add("v", lambda *_: self._on_v())
         add("Page_Down", lambda *_: self._on_section_step(+1))
@@ -695,13 +695,13 @@ class MainWindow(Adw.ApplicationWindow):
     # --- fullscreen -------------------------------------------------------------------
 
     def toggle_fullscreen(self) -> None:
-        if self.get_fullscreened():
+        if self.is_fullscreen():
             self.unfullscreen()
         else:
             self.fullscreen()
 
     def _update_fullscreen_icon(self) -> None:
-        if self.get_fullscreened():
+        if self.is_fullscreen():
             self.fullscreen_button.set_icon_name("view-restore-symbolic")
         else:
             self.fullscreen_button.set_icon_name("view-fullscreen-symbolic")
@@ -720,6 +720,12 @@ class MainWindow(Adw.ApplicationWindow):
         self.mic_button.set_active(not self.mic_button.get_active())
         return True
 
+    def _on_f(self) -> bool:
+        if self.prompt_view is None:
+            return False  # typing an "f" in the editor
+        self.toggle_fullscreen()
+        return True
+
     def _on_section_step(self, direction: int) -> bool:
         if self.prompt_view is None or self.session is None:
             return False  # the editor keeps PageUp/PageDown
@@ -727,7 +733,7 @@ class MainWindow(Adw.ApplicationWindow):
         return True
 
     def _on_escape(self) -> bool:
-        if self.get_fullscreened():
+        if self.is_fullscreen():
             self.unfullscreen()
             return True
         return False

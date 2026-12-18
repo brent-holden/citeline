@@ -398,11 +398,14 @@ def test_monitor_label_uses_the_description_without_a_model():
 def test_x11_reads_the_work_areas_from_the_root_window():
     """The real libX11 path, against the test's private Xvfb (no window manager)."""
     import ctypes
+    import os
 
+    if not os.environ.get("DISPLAY"):
+        pytest.skip("needs an X display (scripts/test.sh provides Xvfb)")
     try:
         x = overlay.X11()
     except OSError:
-        pytest.fail("no X display under scripts/test.sh")
+        pytest.fail(f"DISPLAY={os.environ['DISPLAY']} is set but can't be opened")
     lib, dpy = x._lib, x._dpy
     root = lib.XDefaultRootWindow(dpy)
     lib.XDeleteProperty.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong]

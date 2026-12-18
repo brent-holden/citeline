@@ -60,7 +60,20 @@ GNOME provides) to position the drop-down. Set `GDK_BACKEND` yourself to
 override, or choose *In the editor window* in Settings to run natively on
 Wayland.
 
-### Fedora (RPM)
+### Fedora (COPR, recommended)
+
+```bash
+sudo dnf copr enable brent-holden/teleprompter
+sudo dnf install teleprompter
+```
+
+The COPR repository (Fedora 43, 44 and 45) also carries `python3-sherpa-onnx`,
+the official sherpa-onnx wheels repackaged as an RPM, which `teleprompter`
+pulls in automatically, so voice follow works without pip (x86_64; on other
+architectures the app installs without voice follow). How the repository is
+built and maintained: [docs/copr.md](docs/copr.md).
+
+### Fedora (RPM from the release)
 
 ```bash
 sudo dnf install https://github.com/brent-holden/teleprompter/releases/latest/download/teleprompter-0.4.1-1.fc45.noarch.rpm
@@ -171,8 +184,9 @@ input level. A specific choice is remembered by the device's stable
 PulseAudio/PipeWire name; if it's unplugged, or turns out silent while
 another mic hears you, voice follow switches automatically and says so.
 
-Requirements: `sherpa-onnx` (bundled in the Flatpak; `pip install --user
-sherpa-onnx` for RPM/deb/source), GStreamer with `pulsesrc` (PipeWire's
+Requirements: `sherpa-onnx` (bundled in the Flatpak, installed with the app
+from the Fedora COPR; `pip install --user sherpa-onnx` for the release
+RPM/deb/source), GStreamer with `pulsesrc` (PipeWire's
 PulseAudio server provides it on Fedora). If something's missing, the
 drop-down says what. Voice follow works in the drop-down prompter; the
 in-window prompter scrolls by speed only.
@@ -239,6 +253,7 @@ One script per format in [`packaging/`](packaging/), output in `dist/`:
 | RPM     | `packaging/build-rpm.sh`        | `rpm-build python3-pytest gobject-introspection` |
 | deb     | `packaging/build-deb.sh`        | podman or docker (builds in `ubuntu:26.04`)    |
 | Flatpak | `packaging/build-flatpak.sh`    | `flatpak-builder` (fetches GNOME 51 SDK)       |
+| COPR SRPMs | `packaging/build-copr-srpms.sh` | `rpm-build curl` (teleprompter + python3-sherpa-onnx, into `dist/srpm/`) |
 
 Each build runs the test suite. Add `--install` to the Flatpak script to
 install the bundle for your user.
@@ -254,6 +269,9 @@ GitHub Actions ([`.github/workflows/`](.github/workflows/)):
   validation, then builds all three packages.
 - **Release** (pushing a `v*` tag): builds all three packages and attaches
   them to a GitHub release.
+- **COPR** (pushing a `v*` tag): asks COPR to build the tag into
+  `brent-holden/teleprompter` (needs the `COPR_CONFIG` secret, else skipped;
+  see [docs/copr.md](docs/copr.md)).
 
 To release: bump `version` in `pyproject.toml`, `Version` and `%changelog` in
 `packaging/teleprompter.spec`, and the `<release>` in the metainfo, then:

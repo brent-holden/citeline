@@ -32,6 +32,10 @@ DEFAULTS: dict = {
     # PulseAudio/PipeWire source name of the microphone; "" = system default
     "microphone": "",
     "highlight_color": "#ffc94d",
+    # Phone remote (remote.py): off by default; the token is the link's secret
+    "remote_enabled": False,
+    "remote_port": 8765,
+    "remote_token": "",
 }
 
 _GROUP = "Settings"

@@ -5,6 +5,8 @@ from tests.display_check import have_display  # noqa: E402
 if not have_display():
     pytest.skip("no display", allow_module_level=True)
 
+from gi.repository import Gtk  # noqa: E402
+
 from teleprompter.settings import SettingsStore  # noqa: E402
 from teleprompter.settings_dialog import SettingsDialog  # noqa: E402
 from teleprompter.script import Script  # noqa: E402
@@ -228,3 +230,89 @@ def test_monitor_choice_keeps_an_unplugged_monitor(tmp_path):
     assert d._monitors[d.monitor_drop.get_selected()][0] == "HDMI-9"
     d.monitor_drop.set_selected(0)
     assert store.get("dropdown_monitor") == ""
+
+
+# --- phone remote -------------------------------------------------------------------------
+
+@pytest.fixture
+def lan(monkeypatch):
+    from teleprompter import remote
+    monkeypatch.setattr(remote, "lan_addresses", lambda: ["192.168.1.5", "10.0.0.7"])
+
+
+def test_phone_remote_is_off_by_default(tmp_path, lan):
+    d, store = make_dialog(tmp_path)
+    assert store.get("remote_enabled") is False and store.get("remote_token") == ""
+    assert not d.remote_switch.get_active()
+    assert d.remote_urls == []
+    assert not d.remote_links_group.get_visible()
+    assert not d.remote_options_group.get_visible()
+
+
+def test_enabling_phone_remote_makes_a_token_and_shows_links(tmp_path, lan):
+    changes = []
+    store = SettingsStore(path=str(tmp_path / "s.ini"))
+    d = SettingsDialog(store, on_change=lambda k, v: changes.append(k))
+    d.remote_switch.set_active(True)
+    token = store.get("remote_token")
+    assert len(token) >= 20
+    assert SettingsStore(path=store.path).get("remote_token") == token  # saved
+    assert store.get("remote_enabled") is True and "remote_enabled" in changes
+    assert d.remote_urls == [f"http://192.168.1.5:8765/?t={token}", f"http://10.0.0.7:8765/?t={token}"]
+    assert [row.get_title() for row in d.remote_url_rows] == d.remote_urls
+    assert d.remote_links_group.get_visible() and d.remote_options_group.get_visible()
+    assert d._qr_modules is not None and d.remote_qr_row.get_visible()
+    d.remote_switch.set_active(False)
+    assert store.get("remote_enabled") is False
+    assert store.get("remote_token") == token  # the same link works when re-enabled
+    assert d.remote_urls == [] and d.remote_url_rows == []
+
+
+def test_new_link_changes_the_token(tmp_path, lan):
+    changes = []
+    store = SettingsStore(path=str(tmp_path / "s.ini"))
+    d = SettingsDialog(store, on_change=lambda k, v: changes.append((k, v)))
+    d.remote_switch.set_active(True)
+    old = store.get("remote_token")
+    old_qr = d._qr_modules
+    d.remote_new_link.emit("clicked")
+    new = store.get("remote_token")
+    assert new and new != old
+    assert SettingsStore(path=store.path).get("remote_token") == new
+    assert ("remote_token", new) in changes
+    assert all(url.endswith(f"?t={new}") for url in d.remote_urls)
+    assert d._qr_modules != old_qr
+
+
+def test_remote_links_use_the_actual_port_and_show_errors(tmp_path, lan):
+    store = SettingsStore(path=str(tmp_path / "s.ini"))
+    status = {"value": (8767, None)}
+    d = SettingsDialog(store, remote_status=lambda: status["value"])
+    d.remote_switch.set_active(True)
+    assert d.remote_urls[0].startswith("http://192.168.1.5:8767/")  # 8765 was busy
+    status["value"] = (None, "no free port in 8765–8774")
+    d.remote_port_spin.set_value(9000)
+    assert store.get("remote_port") == 9000
+    assert "no free port" in d.remote_switch_row.get_subtitle()
+
+
+def test_copy_link_puts_it_on_the_clipboard(tmp_path, lan):
+    d, store = make_dialog(tmp_path)
+    d.remote_switch.set_active(True)
+    d._copy(d.remote_urls[0])  # the real clipboard call works
+    copied = []
+    d._copy = copied.append
+    # the row's copy button
+    row = d.remote_url_rows[0]
+    button = next(w for w in _descendants(row) if isinstance(w, Gtk.Button)
+                  and w.get_icon_name() == "edit-copy-symbolic")
+    button.emit("clicked")
+    assert copied == [d.remote_urls[0]]
+
+
+def _descendants(widget):
+    child = widget.get_first_child()
+    while child is not None:
+        yield child
+        yield from _descendants(child)
+        child = child.get_next_sibling()

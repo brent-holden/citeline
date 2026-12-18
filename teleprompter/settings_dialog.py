@@ -61,12 +61,16 @@ class SettingsDialog(Adw.PreferencesDialog):
         store: SettingsStore,
         on_change: Callable[[str, object], None] | None = None,
         remote_status: Callable[[], tuple] | None = None,
+        shortcuts=None,
     ) -> None:
         super().__init__(title="Settings")
         self.store = store
         self._on_change = on_change
         # () -> (listening port or None, error or None), from the Application
         self._remote_status = remote_status
+        # The Application's system-wide shortcuts: shortcuts_state(), setup_shortcuts(),
+        # configure_shortcuts(), add/remove_shortcuts_listener(). None: no app (tests).
+        self._shortcuts = shortcuts
 
         page = Adw.PreferencesPage()
         self.add(page)
@@ -199,17 +203,20 @@ class SettingsDialog(Adw.PreferencesDialog):
         mode_row.set_subtitle("Fixed speed · only while you talk · follow the words you say")
         behavior.add(mode_row)
 
-        from teleprompter.shortcuts import SHORTCUTS
         self.global_shortcuts_switch = Gtk.Switch()
         self.global_shortcuts_switch.set_active(store.get("global_shortcuts"))
         self.global_shortcuts_switch.connect(
             "notify::active", lambda *_: self._changed("global_shortcuts"))
-        shortcuts_row = self._row("System-wide shortcuts", self.global_shortcuts_switch)
-        shortcuts_row.set_subtitle(
-            "Work while another app has focus: "
-            + " · ".join(f"{s.label} {SHORTCUT_NAMES[s.id]}" for s in SHORTCUTS)
-            + ". Your desktop asks you to confirm (or change) them.")
-        behavior.add(shortcuts_row)
+        self.shortcuts_button = Gtk.Button(label="Set Up…", valign=Gtk.Align.CENTER)
+        self.shortcuts_button.connect("clicked", lambda *_: self._on_shortcuts_button())
+        self.shortcuts_row = self._row("System-wide shortcuts", self.global_shortcuts_switch)
+        self.shortcuts_row.add_suffix(self.shortcuts_button)
+        behavior.add(self.shortcuts_row)
+        if self._shortcuts is not None:
+            self._shortcuts.add_shortcuts_listener(self._refresh_shortcuts)
+            self.connect("closed", lambda *_: self._shortcuts.remove_shortcuts_listener(
+                self._refresh_shortcuts))
+        self._refresh_shortcuts()
 
         # --- Voice follow -------------------------------------------------------
         voice = Adw.PreferencesGroup(
@@ -340,6 +347,42 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.remote_port_row.set_subtitle("If it's busy, the next free port is used")
         self.remote_options_group.add(self.remote_port_row)
         self._refresh_remote()
+
+    # --- system-wide shortcuts -----------------------------------------------------
+
+    def _refresh_shortcuts(self) -> None:
+        """Say whether the shortcuts work, and offer to set them up or change them."""
+        from teleprompter.shortcuts import NEEDS_SETUP, READY, SHORTCUTS, STARTING
+
+        if not self.global_shortcuts_switch.get_active():
+            state, bound = "off", {}
+        elif self._shortcuts is None:
+            state, bound = NEEDS_SETUP, {}
+        else:
+            state, bound = self._shortcuts.shortcuts_state()
+        defaults = " · ".join(f"{s.label} {SHORTCUT_NAMES[s.id]}" for s in SHORTCUTS)
+        subtitles = {
+            "off": f"Off. Work while another app has focus: {defaults}",
+            STARTING: "Checking…",
+            READY: " · ".join(f"{bound[s.id] or s.label} {SHORTCUT_NAMES[s.id]}"
+                              for s in SHORTCUTS if s.id in bound),
+            NEEDS_SETUP: f"Not set up yet. Set Up asks your desktop to add {defaults} "
+                         "(you can pick other keys there).",
+        }
+        self.shortcuts_row.set_subtitle(subtitles.get(
+            state, f"Your desktop doesn't offer system-wide shortcuts ({defaults})"))
+        self.shortcuts_button.set_label("Change…" if state == READY else "Set Up…")
+        self.shortcuts_button.set_visible(state in (READY, NEEDS_SETUP))
+        self.shortcuts_state = state
+
+    def _on_shortcuts_button(self) -> None:
+        from teleprompter.shortcuts import READY
+        if self._shortcuts is None:
+            return
+        if self.shortcuts_state == READY:
+            self._shortcuts.configure_shortcuts()
+        else:
+            self._shortcuts.setup_shortcuts()
 
     def _build_firewall_group(self, page) -> None:
         """Whether the firewall lets the phone in, and the command that fixes it."""
@@ -779,3 +822,5 @@ class SettingsDialog(Adw.PreferencesDialog):
             self._on_change(key, value)
         if key.startswith("remote_"):
             self._refresh_remote()
+        if key == "global_shortcuts":
+            self._refresh_shortcuts()

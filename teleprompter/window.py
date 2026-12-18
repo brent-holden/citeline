@@ -746,7 +746,8 @@ class MainWindow(Adw.ApplicationWindow):
     def open_settings(self) -> None:
         app = self.get_application()
         dialog = SettingsDialog(self.settings, on_change=self._on_setting_changed,
-                                remote_status=getattr(app, "remote_status", None))
+                                remote_status=getattr(app, "remote_status", None),
+                                shortcuts=app if hasattr(app, "shortcuts_state") else None)
         dialog.present(self)
 
     def _on_setting_changed(self, key: str, value) -> None:

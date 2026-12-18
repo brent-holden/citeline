@@ -6,11 +6,19 @@ shows its dialog to confirm or change them, then signals Activated when one
 is pressed. Plain Gio D-Bus, all asynchronous; if the portal (or its
 GlobalShortcuts interface) isn't there, this logs and does nothing.
 
+Starting never pops up the desktop's dialog by itself: it only looks at what
+is already bound. The dialog appears when the user asks for it (setup(), from
+Settings), or — once they've confirmed the shortcuts before (``restore``) — to
+re-bind keys the desktop already knows, which it does without asking.
+
 Protocol (https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html):
   1. Registry.Register(app_id)   host apps only: tells the portal who we are
   2. CreateSession               -> Request.Response carries session_handle
-  3. BindShortcuts(session, ...) -> Request.Response carries what was bound
-  4. Activated(session, id, ...) for each press; Session.Close to stop.
+  3. ListShortcuts(session)      -> what's already bound for this app
+  4. BindShortcuts(session, ...) -> Request.Response carries what was bound
+     (only on request, or to restore confirmed shortcuts)
+  5. Activated(session, id, ...) for each press; ShortcutsChanged when the
+     user changes them (ConfigureShortcuts, version 2); Session.Close to stop.
 
 The portal is used over its own private bus connection so that Register is
 the first portal call that connection makes (the portal refuses it after
@@ -63,12 +71,19 @@ def _sender_path_part(connection) -> str:
     return connection.get_unique_name().lstrip(":").replace(".", "_")
 
 
+STARTING = "starting"          # connecting / creating the session
+READY = "ready"                # shortcuts bound: presses work
+NEEDS_SETUP = "needs-setup"    # session open, nothing bound yet: setup() asks the user
+UNAVAILABLE = "unavailable"    # no portal, or it refused the session
+
+
 class GlobalShortcuts:
     """One portal session binding `shortcuts`; presses call callbacks[id]().
 
     `available` is None while setting up, True once the shortcuts are bound,
-    False if the portal is missing or refused. Call start() once, close() to
-    unbind (also safe mid-setup).
+    False otherwise; `state` says which (see the constants above). Call
+    start() once, close() to unbind (also safe mid-setup). on_changed(self)
+    is called whenever `state` or `bound` changes.
     """
 
     def __init__(
@@ -80,6 +95,9 @@ class GlobalShortcuts:
         bus_name: str | None = None,
         register: bool | None = None,
         on_ready: Callable[["GlobalShortcuts"], None] | None = None,
+        on_changed: Callable[["GlobalShortcuts"], None] | None = None,
+        restore: bool = False,
+        setup: bool = False,
     ) -> None:
         self.shortcuts = list(shortcuts)
         self.callbacks = dict(callbacks)
@@ -88,7 +106,14 @@ class GlobalShortcuts:
         # Flatpak apps are identified by the sandbox; host apps must register.
         self.register = (not in_flatpak()) if register is None else register
         self.on_ready = on_ready
+        self.on_changed = on_changed
+        # The user confirmed the shortcuts before: re-bind them if the new session
+        # doesn't list them (the desktop knows them, so it doesn't ask again).
+        self.restore = restore
+        self._setup_requested = setup  # bind (showing the dialog) once the session is up
         self.available: bool | None = None
+        self.needs_setup = False
+        self.version = 0
         self.session_handle: str | None = None
         self.bound: dict[str, str] = {}  # id -> trigger description from the desktop
         self._conn = connection
@@ -98,6 +123,41 @@ class GlobalShortcuts:
         self._closed = False
 
     # --- public ---------------------------------------------------------------------
+
+    @property
+    def state(self) -> str:
+        if self.available is None:
+            return STARTING
+        if self.available:
+            return READY
+        return NEEDS_SETUP if self.needs_setup else UNAVAILABLE
+
+    def setup(self) -> None:
+        """Ask the desktop to bind the shortcuts (it shows its dialog)."""
+        if self._closed:
+            return
+        if self.session_handle is None:
+            self._setup_requested = True  # still starting: bind when the session is up
+            return
+        self._bind(interactive=True)
+
+    def configure(self) -> None:
+        """Let the user change the keys: the desktop's own settings where the portal
+        supports it (version 2), else the bind dialog again."""
+        if self._closed or self.session_handle is None:
+            self.setup()
+            return
+        if self.version < 2:
+            self._bind(interactive=True)
+            return
+
+        def done(_reply, error):
+            if error is not None:
+                log.info("ConfigureShortcuts failed: %s", error.message)
+                self._bind(interactive=True)
+
+        self._call(PORTAL_PATH, SHORTCUTS_IFACE, "ConfigureShortcuts",
+                   GLib.Variant("(osa{sv})", (self.session_handle, "", {})), None, done)
 
     def start(self) -> None:
         if self._conn is not None:
@@ -174,7 +234,8 @@ class GlobalShortcuts:
             if error is not None:
                 self._fail(f"GlobalShortcuts portal unavailable: {error.message}")
                 return
-            log.info("GlobalShortcuts portal version %s", reply.unpack()[0])
+            self.version = int(reply.unpack()[0])
+            log.info("GlobalShortcuts portal version %s", self.version)
             self._register()
 
         self._call(PORTAL_PATH, "org.freedesktop.DBus.Properties", "Get",
@@ -193,7 +254,7 @@ class GlobalShortcuts:
         self._call(PORTAL_PATH, REGISTRY_IFACE, "Register",
                    GLib.Variant("(sa{sv})", (self.app_id, {})), None, done)
 
-    def _request(self, method, make_params, on_response) -> None:
+    def _request(self, method, make_params, on_response, on_error=None) -> None:
         """Call a portal method that answers through a Request object's Response."""
         token = f"teleprompter_{secrets.token_hex(6)}"
         sender = _sender_path_part(self._conn)
@@ -213,7 +274,11 @@ class GlobalShortcuts:
         def done(reply, error):
             if error is not None:
                 self._unsubscribe(box.pop("sub", None))
-                self._fail(f"{method} failed: {error.message}")
+                if on_error is not None:
+                    log.info("%s failed: %s", method, error.message)
+                    on_error(error.message)
+                else:
+                    self._fail(f"{method} failed: {error.message}")
                 return
             handle = reply.unpack()[0]
             if handle != path and "sub" in box:  # pre-0.9 portals chose their own path
@@ -237,12 +302,52 @@ class GlobalShortcuts:
                 return
             self.session_handle = str(results["session_handle"])
             self._subscribe(SHORTCUTS_IFACE, "Activated", PORTAL_PATH, self._on_activated)
+            self._subscribe(SHORTCUTS_IFACE, "ShortcutsChanged", PORTAL_PATH,
+                            self._on_shortcuts_changed)
             self._subscribe(SESSION_IFACE, "Closed", self.session_handle, self._on_session_closed)
-            self._bind()
+            self._list()
 
         self._request("CreateSession", params, on_response)
 
-    def _bind(self) -> None:
+    def _list(self) -> None:
+        """What's already bound for this app; bind only if asked to (or restoring)."""
+        def params(token):
+            return GLib.Variant("(oa{sv})", (self.session_handle,
+                                             {"handle_token": GLib.Variant("s", token)}))
+
+        def on_response(code, results):
+            bound = {sid: props.get("trigger_description", "")
+                     for sid, props in results.get("shortcuts", [])} if code == 0 else {}
+            self._after_list(bound)
+
+        self._request("ListShortcuts", params, on_response,
+                      on_error=lambda message: self._after_list({}))
+
+    def _after_list(self, bound: dict) -> None:
+        ours = {s.id for s in self.shortcuts}
+        if bound.keys() & ours and not self._setup_requested:
+            self._ready(bound)
+            return
+        if self._setup_requested or self.restore:
+            self._bind(interactive=self._setup_requested)
+            return
+        self._needs_setup()
+
+    def _needs_setup(self) -> None:
+        log.info("global shortcuts not set up yet (Settings → System-wide shortcuts)")
+        self.available, self.needs_setup = False, True
+        self._changed()
+
+    def _ready(self, bound: dict) -> None:
+        self.bound = bound
+        self.available, self.needs_setup = True, False
+        log.info("global shortcuts bound: %s", self.bound)
+        if self.on_ready:
+            self.on_ready(self)
+        self._changed()
+
+    def _bind(self, interactive: bool = True) -> None:
+        self._setup_requested = False
         shortcuts = [
             (s.id, {"description": GLib.Variant("s", s.description),
                     "preferred_trigger": GLib.Variant("s", s.trigger)})
@@ -256,17 +361,17 @@ class GlobalShortcuts:
             ))
 
         def on_response(code, results):
-            if code != 0:
-                self._fail(f"BindShortcuts not accepted (response {code})")
+            if code != 0:  # the user cancelled the dialog: still there to set up later
+                log.info("BindShortcuts not accepted (response %s)", code)
+                self.restore = False
+                self._needs_setup()
                 return
-            self.bound = {sid: props.get("trigger_description", "")
-                          for sid, props in results.get("shortcuts", [])}
-            self.available = True
-            log.info("global shortcuts bound: %s", self.bound)
-            if self.on_ready:
-                self.on_ready(self)
+            self._ready({sid: props.get("trigger_description", "")
+                         for sid, props in results.get("shortcuts", [])})
 
-        self._request("BindShortcuts", params, on_response)
+        log.info("binding global shortcuts (%s)", "asking the user" if interactive else "restoring")
+        self._request("BindShortcuts", params, on_response,
+                      on_error=lambda message: self._needs_setup())
 
     # --- signals --------------------------------------------------------------------
 
@@ -280,10 +385,22 @@ class GlobalShortcuts:
             return
         callback()
 
+    def _on_shortcuts_changed(self, _conn, _sender, _path, _iface, _signal, params) -> None:
+        session, shortcuts = params.unpack()
+        if self._closed or session != self.session_handle:
+            return
+        bound = {sid: props.get("trigger_description", "") for sid, props in shortcuts}
+        if bound:
+            self._ready(bound)
+        else:
+            self.bound = {}
+            self._needs_setup()
+
     def _on_session_closed(self, *_args) -> None:
         log.info("portal closed the global shortcuts session")
         self.session_handle = None
-        self.available = False
+        self.available, self.needs_setup = False, False
+        self._changed()
 
     # --- helpers --------------------------------------------------------------------
 
@@ -298,6 +415,11 @@ class GlobalShortcuts:
             self._subscriptions.remove(sub)
             self._conn.signal_unsubscribe(sub)
 
+    def _changed(self) -> None:
+        if self.on_changed and not self._closed:
+            self.on_changed(self)
+
     def _fail(self, message: str) -> None:
         log.info("global shortcuts off: %s", message)
-        self.available = False
+        self.available, self.needs_setup = False, False
+        self._changed()

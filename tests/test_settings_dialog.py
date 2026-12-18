@@ -569,3 +569,85 @@ def test_firewall_check_failure_is_shown_not_raised(tmp_path, lan, monkeypatch):
 def test_firewall_hidden_while_the_remote_is_off(tmp_path, lan):
     d, _ = make_dialog(tmp_path)
     assert not d.firewall_group.get_visible()
+
+
+# --- system-wide shortcuts: set up from Settings, never by themselves ------------------------
+
+class FakeShortcutsApp:
+    """The Application's side of the shortcuts, as the dialog sees it."""
+
+    def __init__(self, state="needs-setup", bound=None):
+        self.state, self.bound = state, bound or {}
+        self.listeners, self.calls = [], []
+
+    def shortcuts_state(self):
+        return self.state, self.bound
+
+    def setup_shortcuts(self):
+        self.calls.append("setup")
+
+    def configure_shortcuts(self):
+        self.calls.append("configure")
+
+    def add_shortcuts_listener(self, fn):
+        self.listeners.append(fn)
+
+    def remove_shortcuts_listener(self, fn):
+        self.listeners.remove(fn)
+
+    def become(self, state, bound=None):
+        self.state, self.bound = state, bound or {}
+        for fn in list(self.listeners):
+            fn()
+
+
+def shortcuts_dialog(tmp_path, app):
+    store = SettingsStore(path=str(tmp_path / "s.ini"))
+    return SettingsDialog(store, shortcuts=app), store
+
+
+def test_shortcuts_not_set_up_offers_set_up(tmp_path):
+    app = FakeShortcutsApp("needs-setup")
+    d, _ = shortcuts_dialog(tmp_path, app)
+    assert "Not set up yet" in d.shortcuts_row.get_subtitle()
+    assert d.shortcuts_button.get_visible() and d.shortcuts_button.get_label() == "Set Up…"
+    d.shortcuts_button.emit("clicked")
+    assert app.calls == ["setup"]
+
+
+def test_bound_shortcuts_are_listed_and_can_be_changed(tmp_path):
+    app = FakeShortcutsApp("needs-setup")
+    d, _ = shortcuts_dialog(tmp_path, app)
+    app.become("ready", {"play-pause": "Super+Space", "faster": ""})
+    subtitle = d.shortcuts_row.get_subtitle()
+    assert "Super+Space play/pause" in subtitle and "Ctrl+Alt+Up faster" in subtitle
+    assert "show/hide" not in subtitle  # not bound
+    assert d.shortcuts_button.get_label() == "Change…"
+    d.shortcuts_button.emit("clicked")
+    assert app.calls == ["configure"]
+
+
+def test_shortcuts_unavailable_or_starting_hide_the_button(tmp_path):
+    app = FakeShortcutsApp("unavailable")
+    d, _ = shortcuts_dialog(tmp_path, app)
+    assert "doesn't offer" in d.shortcuts_row.get_subtitle()
+    assert not d.shortcuts_button.get_visible()
+    app.become("starting")
+    assert d.shortcuts_row.get_subtitle() == "Checking…" and not d.shortcuts_button.get_visible()
+
+
+def test_switching_shortcuts_off_hides_the_button(tmp_path):
+    app = FakeShortcutsApp("ready", {"play-pause": "Ctrl+Alt+Space"})
+    d, store = shortcuts_dialog(tmp_path, app)
+    d.global_shortcuts_switch.set_active(False)
+    assert store.get("global_shortcuts") is False
+    assert d.shortcuts_row.get_subtitle().startswith("Off.")
+    assert not d.shortcuts_button.get_visible()
+
+
+def test_closing_the_dialog_stops_listening(tmp_path):
+    app = FakeShortcutsApp()
+    d, _ = shortcuts_dialog(tmp_path, app)
+    assert app.listeners == [d._refresh_shortcuts]
+    d.emit("closed")
+    assert app.listeners == []

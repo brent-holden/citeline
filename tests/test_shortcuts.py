@@ -7,8 +7,8 @@ import pytest
 from gi.repository import Gio, GLib
 
 from teleprompter.shortcuts import (
-    PORTAL_BUS_NAME, PORTAL_PATH, REQUEST_IFACE, SHORTCUTS, SHORTCUTS_IFACE,
-    GlobalShortcuts,
+    NEEDS_SETUP, PORTAL_BUS_NAME, PORTAL_PATH, READY, REQUEST_IFACE, SHORTCUTS, SHORTCUTS_IFACE,
+    STARTING, UNAVAILABLE, GlobalShortcuts,
 )
 from tests.loop import pump_for, pump_until
 from tests.test_tray import connect
@@ -28,6 +28,19 @@ PORTAL_XML = """
       <arg type="a{sv}" name="options" direction="in"/>
       <arg type="o" name="request_handle" direction="out"/>
     </method>
+    <method name="ListShortcuts">
+      <arg type="o" name="session_handle" direction="in"/>
+      <arg type="a{sv}" name="options" direction="in"/>
+      <arg type="o" name="request_handle" direction="out"/>
+    </method>
+    <method name="ConfigureShortcuts">
+      <arg type="o" name="session_handle" direction="in"/>
+      <arg type="s" name="parent_window" direction="in"/>
+      <arg type="a{sv}" name="options" direction="in"/>
+    </method>
+    <signal name="ShortcutsChanged">
+      <arg type="o" name="session_handle"/><arg type="a(sa{sv})" name="shortcuts"/>
+    </signal>
     <signal name="Activated">
       <arg type="o" name="session_handle"/><arg type="s" name="shortcut_id"/>
       <arg type="t" name="timestamp"/><arg type="a{sv}" name="options"/>
@@ -69,8 +82,10 @@ SESSION_XML = """
 class FakePortal:
     """Plays xdg-desktop-portal: owns its name, answers through Request objects."""
 
-    def __init__(self, conn, registry=True, bind_response=0):
+    def __init__(self, conn, registry=True, bind_response=0, stored=(), version=2):
         self.conn = conn
+        self.stored = list(stored)  # ids the desktop already has bound for the app
+        self.version = version
         self.calls = []        # (method, args) in order
         self.closed = []       # session paths closed
         self.bind_response = bind_response
@@ -88,7 +103,7 @@ class FakePortal:
         assert pump_until(lambda: self.owned), "fake portal never got its name"
 
     def _get_property(self, conn, sender, path, iface, name):
-        return GLib.Variant("u", 2)
+        return GLib.Variant("u", self.version)
 
     def _respond(self, sender, token, code, results):
         path = f"{PORTAL_PATH}/request/{sender.lstrip(':').replace('.', '_')}/{token}"
@@ -115,10 +130,31 @@ class FakePortal:
             bound = [(sid, {"description": GLib.Variant("s", props["description"]),
                             "trigger_description": GLib.Variant("s", "Press " + props["preferred_trigger"])})
                      for sid, props in shortcuts]
+            if self.bind_response == 0:
+                self.stored = [sid for sid, _props in shortcuts]
             req, emit = self._respond(sender, options["handle_token"], self.bind_response,
                                       {"shortcuts": GLib.Variant("a(sa{sv})", bound)})
             invocation.return_value(GLib.Variant("(o)", (req,)))
             emit()
+        elif method == "ListShortcuts":
+            _session, options = args
+            req, emit = self._respond(sender, options["handle_token"], 0,
+                                      {"shortcuts": GLib.Variant("a(sa{sv})", self._stored())})
+            invocation.return_value(GLib.Variant("(o)", (req,)))
+            emit()
+        elif method == "ConfigureShortcuts":
+            invocation.return_value(None)
+
+    def _stored(self, trigger="Ctrl+Alt+"):
+        return [(sid, {"description": GLib.Variant("s", sid),
+                       "trigger_description": GLib.Variant("s", trigger + sid)})
+                for sid in self.stored]
+
+    def change_shortcuts(self, ids, trigger="Super+"):
+        """The user changed the keys in the desktop's settings."""
+        self.stored = list(ids)
+        self.conn.emit_signal(self.client, PORTAL_PATH, SHORTCUTS_IFACE, "ShortcutsChanged",
+                              GLib.Variant("(oa(sa{sv}))", (self.session, self._stored(trigger))))
 
     def _on_session_call(self, conn, sender, path, iface, method, params, invocation):
         self.closed.append(path)
@@ -164,7 +200,7 @@ def portal(bus):
 @pytest.fixture
 def bound(bus, portal):
     events = []
-    shortcuts = make_shortcuts(bus, events)
+    shortcuts = make_shortcuts(bus, events, setup=True)  # the user asked (Settings → Set Up)
     shortcuts.start()
     assert pump_until(lambda: shortcuts.available is not None), "setup never finished"
     yield shortcuts, portal, events
@@ -175,7 +211,7 @@ def test_registers_then_creates_session(bound):
     shortcuts, portal, _ = bound
     assert shortcuts.available is True
     methods = [m for m, _ in portal.calls]
-    assert methods == ["Register", "CreateSession", "BindShortcuts"]
+    assert methods == ["Register", "CreateSession", "ListShortcuts", "BindShortcuts"]
     assert portal.calls[0][1] == (APP_ID, {})
     assert shortcuts.session_handle == portal.session
     assert portal.session.startswith(f"{PORTAL_PATH}/session/")
@@ -183,7 +219,7 @@ def test_registers_then_creates_session(bound):
 
 def test_binding_payload(bound):
     shortcuts, portal, _ = bound
-    session, payload, parent, options = portal.calls[2][1]
+    session, payload, parent, options = next(a for m, a in portal.calls if m == "BindShortcuts")
     assert session == portal.session
     assert parent == ""
     assert "handle_token" in options
@@ -230,11 +266,11 @@ def test_close_closes_the_session_and_stops_dispatch(bound):
 def test_missing_registry_still_binds(bus):
     portal = FakePortal(connect(bus), registry=False)
     events = []
-    shortcuts = make_shortcuts(bus, events)
+    shortcuts = make_shortcuts(bus, events, setup=True)
     shortcuts.start()
     assert pump_until(lambda: shortcuts.available is not None)
     assert shortcuts.available is True
-    assert [m for m, _ in portal.calls] == ["CreateSession", "BindShortcuts"]
+    assert [m for m, _ in portal.calls] == ["CreateSession", "ListShortcuts", "BindShortcuts"]
     portal.activate("slower")
     assert pump_until(lambda: events == ["slower"])
     shortcuts.close()
@@ -251,12 +287,19 @@ def test_missing_portal_degrades_silently(bus):
     shortcuts.close()  # still safe
 
 
-def test_refused_binding_is_unavailable(bus):
-    FakePortal(connect(bus), bind_response=1)  # user cancelled GNOME's dialog
-    shortcuts = make_shortcuts(bus, [])
+def test_cancelled_dialog_leaves_it_to_set_up_later(bus):
+    portal = FakePortal(connect(bus), bind_response=1)  # user cancelled GNOME's dialog
+    changes = []
+    shortcuts = make_shortcuts(bus, [], setup=True, restore=True,
+                               on_changed=lambda s: changes.append(s.state))
     shortcuts.start()
     assert pump_until(lambda: shortcuts.available is not None)
-    assert shortcuts.available is False
+    assert shortcuts.available is False and shortcuts.state == NEEDS_SETUP
+    assert shortcuts.restore is False  # don't re-bind at the next start either
+    assert changes == [NEEDS_SETUP]
+    portal.bind_response = 0
+    shortcuts.setup()  # Settings → Set Up… again
+    assert pump_until(lambda: shortcuts.state == READY)
     shortcuts.close()
 
 
@@ -344,7 +387,7 @@ def test_create_session_failures_leave_it_unavailable(bus, knob):
 def test_legacy_portal_with_its_own_request_paths(bus):
     portal = QuirkyPortal(connect(bus), own_paths=True)
     events = []
-    shortcuts = make_shortcuts(bus, events)
+    shortcuts = make_shortcuts(bus, events, setup=True)
     shortcuts.start()
     assert pump_until(lambda: shortcuts.available is not None)
     assert shortcuts.available is True
@@ -356,7 +399,7 @@ def test_legacy_portal_with_its_own_request_paths(bus):
 def test_portal_closing_the_session_turns_it_off(bus):
     portal = QuirkyPortal(connect(bus))
     events = []
-    shortcuts = make_shortcuts(bus, events)
+    shortcuts = make_shortcuts(bus, events, setup=True)
     shortcuts.start()
     assert pump_until(lambda: shortcuts.available is True)
     session = portal.session
@@ -373,7 +416,7 @@ def test_portal_closing_the_session_turns_it_off(bus):
 
 def test_on_ready_gets_the_bound_object(bus, portal):
     ready = []
-    shortcuts = make_shortcuts(bus, [], on_ready=ready.append)
+    shortcuts = make_shortcuts(bus, [], on_ready=ready.append, setup=True)
     shortcuts.start()
     assert pump_until(lambda: ready)
     assert ready == [shortcuts] and shortcuts.available is True
@@ -399,7 +442,7 @@ def test_flatpak_skips_registry(bus, portal, monkeypatch):
     assert shortcuts.register is False
     shortcuts.start()
     assert pump_until(lambda: shortcuts.available is not None)
-    assert [m for m, _ in portal.calls] == ["CreateSession", "BindShortcuts"]
+    assert [m for m, _ in portal.calls] == ["CreateSession", "ListShortcuts"]
     shortcuts.close()
 
 
@@ -408,11 +451,12 @@ def test_private_connection_registers_first_and_is_closed(bus, portal, monkeypat
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", bus)
     events = []
     shortcuts = GlobalShortcuts(SHORTCUTS, {"slower": lambda: events.append("slower")}, APP_ID,
-                                bus_name=PORTAL_BUS_NAME, register=True)
+                                bus_name=PORTAL_BUS_NAME, register=True, setup=True)
     shortcuts.start()
     assert pump_until(lambda: shortcuts.available is not None)
     assert shortcuts.available is True
-    assert [m for m, _ in portal.calls] == ["Register", "CreateSession", "BindShortcuts"]
+    assert [m for m, _ in portal.calls] == ["Register", "CreateSession", "ListShortcuts",
+                                            "BindShortcuts"]
     portal.activate("slower")
     assert pump_until(lambda: events == ["slower"])
     conn = shortcuts._conn
@@ -431,3 +475,108 @@ def test_close_while_connecting_closes_the_new_connection(bus, portal, monkeypat
     assert portal.calls == []
     assert shortcuts.available is None
     assert shortcuts._conn is None or shortcuts._conn.is_closed()
+
+
+# --- never pop up the desktop's dialog by itself ---------------------------------------------------
+
+def started(bus, portal, **kwargs):
+    events = []
+    shortcuts = make_shortcuts(bus, events, **kwargs)
+    shortcuts.start()
+    assert pump_until(lambda: shortcuts.available is not None)
+    return shortcuts, events
+
+
+def test_starting_does_not_show_the_dialog(bus, portal):
+    changes = []
+    shortcuts, _ = started(bus, portal, on_changed=lambda s: changes.append(s.state))
+    assert "BindShortcuts" not in [m for m, _ in portal.calls]  # no dialog at startup
+    assert shortcuts.state == NEEDS_SETUP and shortcuts.available is False
+    assert shortcuts.session_handle == portal.session  # kept, ready for setup()
+    assert changes == [NEEDS_SETUP]
+    shortcuts.close()
+
+
+def test_already_bound_shortcuts_just_work(bus):
+    portal = FakePortal(connect(bus), stored=[s.id for s in SHORTCUTS])
+    shortcuts, events = started(bus, portal)
+    assert "BindShortcuts" not in [m for m, _ in portal.calls]
+    assert shortcuts.state == READY
+    assert shortcuts.bound["play-pause"] == "Ctrl+Alt+play-pause"
+    portal.activate("faster")
+    assert pump_until(lambda: events == ["faster"])
+    shortcuts.close()
+
+
+def test_restore_rebinds_confirmed_shortcuts_the_session_does_not_list(bus, portal):
+    shortcuts, _ = started(bus, portal, restore=True)
+    assert [m for m, _ in portal.calls][-1] == "BindShortcuts"
+    assert shortcuts.state == READY
+    shortcuts.close()
+
+
+def test_setup_binds_on_request(bus, portal):
+    shortcuts, events = started(bus, portal)
+    assert shortcuts.state == NEEDS_SETUP
+    shortcuts.setup()
+    assert pump_until(lambda: shortcuts.state == READY)
+    portal.activate("restart")
+    assert pump_until(lambda: events == ["restart"])
+    shortcuts.close()
+
+
+def test_setup_while_starting_binds_once_the_session_is_up(bus, portal):
+    shortcuts = make_shortcuts(bus, [])
+    assert shortcuts.state == STARTING
+    shortcuts.setup()
+    shortcuts.start()
+    assert pump_until(lambda: shortcuts.state == READY)
+    assert [m for m, _ in portal.calls].count("BindShortcuts") == 1
+    shortcuts.close()
+
+
+def test_setup_binds_even_when_some_are_listed(bus):
+    portal = FakePortal(connect(bus), stored=["faster"])
+    shortcuts, _ = started(bus, portal, setup=True)
+    assert "BindShortcuts" in [m for m, _ in portal.calls]
+    assert shortcuts.state == READY and len(shortcuts.bound) == len(SHORTCUTS)
+    shortcuts.close()
+
+
+def test_configure_opens_the_desktop_settings_on_version_2(bus):
+    portal = FakePortal(connect(bus), stored=[s.id for s in SHORTCUTS])
+    shortcuts, _ = started(bus, portal)
+    shortcuts.configure()
+    assert pump_until(lambda: "ConfigureShortcuts" in [m for m, _ in portal.calls])
+    session, parent, _options = portal.calls[-1][1]
+    assert session == portal.session and parent == ""
+    shortcuts.close()
+
+
+def test_configure_on_version_1_shows_the_bind_dialog(bus):
+    portal = FakePortal(connect(bus), stored=[s.id for s in SHORTCUTS], version=1)
+    shortcuts, _ = started(bus, portal)
+    shortcuts.configure()
+    assert pump_until(lambda: "BindShortcuts" in [m for m, _ in portal.calls])
+    assert "ConfigureShortcuts" not in [m for m, _ in portal.calls]
+    shortcuts.close()
+
+
+def test_shortcuts_changed_updates_what_is_bound(bus):
+    portal = FakePortal(connect(bus), stored=[s.id for s in SHORTCUTS])
+    changes = []
+    shortcuts, _ = started(bus, portal, on_changed=lambda s: changes.append(dict(s.bound)))
+    portal.change_shortcuts(["play-pause"])
+    assert pump_until(lambda: shortcuts.bound == {"play-pause": "Super+play-pause"})
+    portal.change_shortcuts([])  # removed them all in the desktop's settings
+    assert pump_until(lambda: shortcuts.state == NEEDS_SETUP)
+    shortcuts.close()
+
+
+def test_missing_portal_is_unavailable_not_needs_setup(bus):
+    shortcuts = make_shortcuts(bus, [])
+    shortcuts.start()
+    assert pump_until(lambda: shortcuts.available is not None)
+    assert shortcuts.state == UNAVAILABLE
+    shortcuts.setup()  # nothing to do, no error
+    shortcuts.close()

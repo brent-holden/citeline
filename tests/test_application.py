@@ -43,10 +43,23 @@ class FakeShortcuts:
 
     made = []
 
-    def __init__(self, callbacks):
+    def __init__(self, callbacks, on_changed=None, restore=False, setup=False):
         self.callbacks = callbacks
+        self.on_changed, self.restore, self.setup_at_start = on_changed, restore, setup
         self.closed = False
+        self.state, self.bound = "starting", {}
+        self.calls = []
         FakeShortcuts.made.append(self)
+
+    def setup(self):
+        self.calls.append("setup")
+
+    def configure(self):
+        self.calls.append("configure")
+
+    def become(self, state, bound=None):
+        self.state, self.bound = state, bound or {}
+        self.on_changed(self)
 
     def close(self):
         self.closed = True
@@ -879,3 +892,51 @@ def test_a_script_on_the_command_line_still_starts(settings, fake_tray):
     assert app.run([]) == 0
     if errors:
         raise errors[0]
+
+
+# --- system-wide shortcuts never prompt at startup ------------------------------------------
+
+def test_startup_does_not_ask_to_set_up_shortcuts(settings, fake_shortcuts):
+    def steps(app):
+        shortcuts = fake_shortcuts.made[0]
+        assert shortcuts.setup_at_start is False and shortcuts.restore is False
+        assert app.shortcuts_state() == ("starting", {})
+        yield 10
+    run_app(settings, steps)
+
+
+def test_confirmed_shortcuts_are_restored_and_remembered(settings, fake_shortcuts):
+    from teleprompter.settings import SettingsStore
+    seen = []
+
+    def steps(app):
+        app.add_shortcuts_listener(lambda: seen.append(app.shortcuts_state()[0]))
+        shortcuts = fake_shortcuts.made[0]
+        shortcuts.become("ready", {"play-pause": "Ctrl+Alt+Space"})
+        assert SettingsStore(path=settings.path).get("shortcuts_set_up") is True
+        shortcuts.become("needs-setup")  # cancelled / removed in the desktop's settings
+        assert SettingsStore(path=settings.path).get("shortcuts_set_up") is False
+        app.setup_shortcuts()
+        app.configure_shortcuts()
+        assert shortcuts.calls == ["setup", "configure"]
+        yield 10
+    run_app(settings, steps)
+    assert seen == ["ready", "needs-setup"]
+
+    def nothing(app):
+        yield 10
+    settings.set("shortcuts_set_up", True)
+    run_app(settings, nothing)
+    assert fake_shortcuts.made[-1].restore is True  # re-binds silently, no dialog
+
+
+def test_switching_shortcuts_on_in_settings_sets_them_up(settings, fake_shortcuts):
+    settings.set("global_shortcuts", False)
+
+    def steps(app):
+        assert app.shortcuts_state() == ("off", {})
+        settings.set("global_shortcuts", True)
+        app.settings_changed("global_shortcuts")
+        assert fake_shortcuts.made[-1].setup_at_start is True  # the user asked: show the dialog
+        yield 10
+    run_app(settings, steps)

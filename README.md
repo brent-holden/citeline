@@ -497,7 +497,10 @@ scripts/test.sh -v
 
 `scripts/test.sh` runs the suite on a virtual display (Xvfb) with a private
 D-Bus session, so the hundreds of windows the GTK tests open, and the app
-tests' notifications and portal requests, never reach your desktop. Plain
+tests' notifications and portal requests, never reach your desktop. That bus
+can't start services ([`scripts/test-session-bus.conf`](scripts/test-session-bus.conf))
+and `XDG_RUNTIME_DIR` is a fresh directory, so nothing the tests start (a
+document portal, gvfs) can touch your session's `/run/user/<uid>`. Plain
 `pytest` refuses to run inside a desktop session for that reason (set
 `TELEPROMPTER_TESTS_ON_DESKTOP=1` to override).
 

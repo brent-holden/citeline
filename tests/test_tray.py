@@ -183,3 +183,97 @@ def test_reregisters_when_watcher_restarts(bus):
     assert pump_until(lambda: tray.registered)
     assert watcher2.items == [tray.bus_name]
     tray.close()
+
+
+# --- the rest of the protocol -------------------------------------------------------------------
+
+def call_error(conn, dest, path, iface, method, params):
+    box = {}
+
+    def done(c, res):
+        try:
+            box["reply"] = c.call_finish(res)
+        except GLib.Error as exc:
+            box["error"] = exc
+
+    conn.call(dest, path, iface, method, params, None, Gio.DBusCallFlags.NONE, 2000, None, done)
+    assert pump_until(lambda: box), f"{method} got no reply"
+    return box.get("error")
+
+
+def test_event_group_and_ignored_events(tray_setup):
+    tray, host, _w, events = tray_setup
+    reply = call(host, tray.bus_name, MENU_PATH, "com.canonical.dbusmenu", "EventGroup",
+                 GLib.Variant("(a(isvu))", ([(1, "clicked", GLib.Variant("s", ""), 0),
+                                             (3, "hovered", GLib.Variant("s", ""), 0),
+                                             (3, "clicked", GLib.Variant("i", 0), 0)],)))
+    assert reply == ([],)  # no unknown ids reported
+    call(host, tray.bus_name, MENU_PATH, "com.canonical.dbusmenu", "Event",
+         GLib.Variant("(isvu)", (1, "opened", GLib.Variant("s", ""), 0)))
+    call(host, tray.bus_name, ITEM_PATH, "org.kde.StatusNotifierItem", "Scroll",
+         GLib.Variant("(is)", (0, "Vertical")))  # zero delta: nothing
+    call(host, tray.bus_name, ITEM_PATH, "org.kde.StatusNotifierItem", "SecondaryActivate",
+         GLib.Variant("(ii)", (0, 0)))
+    assert pump_until(lambda: len(events) >= 3)
+    assert events == [("menu", 1), ("menu", 3), "activate"]
+
+
+def test_group_and_single_properties_over_dbus(tray_setup):
+    tray, host, _w, _e = tray_setup
+    (rows,) = call(host, tray.bus_name, MENU_PATH, "com.canonical.dbusmenu", "GetGroupProperties",
+                   GLib.Variant("(aias)", ([3, 99], [])))
+    assert [r[0] for r in rows] == [3]
+    (label,) = call(host, tray.bus_name, MENU_PATH, "com.canonical.dbusmenu", "GetProperty",
+                    GLib.Variant("(is)", (1, "label")))
+    assert label == "Show Prompter"
+    (missing,) = call(host, tray.bus_name, MENU_PATH, "com.canonical.dbusmenu", "GetProperty",
+                      GLib.Variant("(is)", (99, "label")))
+    assert missing == ""
+    assert call(host, tray.bus_name, MENU_PATH, "com.canonical.dbusmenu", "AboutToShowGroup",
+                GLib.Variant("(ai)", ([1, 3],))) == ([], [])
+    props = call(host, tray.bus_name, MENU_PATH, "org.freedesktop.DBus.Properties", "GetAll",
+                 GLib.Variant("(s)", ("com.canonical.dbusmenu",)))[0]
+    assert props["Version"] == 3 and props["Status"] == "normal"
+
+
+def test_unknown_menu_method_is_an_error(tray_setup):
+    tray, host, _w, events = tray_setup
+    # Not in the introspection data, so GDBus answers for us; either way: an error, no callback
+    error = call_error(host, tray.bus_name, MENU_PATH, "com.canonical.dbusmenu", "Explode",
+                       GLib.Variant("(i)", (0,)))
+    assert error is not None
+    assert events == []
+
+
+def test_close_unexports_everything(bus):
+    host = connect(bus)
+    FakeWatcher(host)
+    events = []
+    tray = Tray("t", "T", "icon", make_menu(), lambda: events.append("activate"), lambda i: None,
+                connection=connect(bus))
+    assert pump_until(lambda: tray.registered)
+    name = tray.bus_name
+    tray.close()
+
+    def owned():
+        return call(host, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                    "NameHasOwner", GLib.Variant("(s)", (name,)))[0]
+
+    assert pump_until(lambda: not owned())
+    error = call_error(host, tray._conn.get_unique_name(), ITEM_PATH, "org.kde.StatusNotifierItem",
+                       "Activate", GLib.Variant("(ii)", (0, 0)))
+    assert error is not None
+    pump_until(lambda: False, 50)
+    assert events == []
+
+
+def test_tray_host_available_follows_the_watcher(bus):
+    from teleprompter.application import tray_host_available
+
+    probe = connect(bus)
+    assert tray_host_available(probe) is False
+    host = connect(bus)
+    FakeWatcher(host)
+    assert pump_until(lambda: tray_host_available(probe))
+    probe.close_sync(None)
+    assert tray_host_available(probe) is False  # a dead bus counts as no tray

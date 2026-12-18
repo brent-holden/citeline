@@ -5,6 +5,7 @@ import http.client
 import json
 import socket
 import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -566,3 +567,427 @@ def test_qr_sizes_and_finder_patterns():
     assert finder[0] == [True] * 7 and finder[1] == [True] + [False] * 5 + [True]
     with pytest.raises(qr.QRError):
         qr.encode("x" * 214)
+
+
+# --- attacker's view: methods, paths, tokens ------------------------------------------------------
+
+def _raw_exchange(port, data, read_timeout=10):
+    """Send raw bytes on one connection; return everything the server sends until it closes."""
+    with socket.create_connection(("127.0.0.1", port), timeout=read_timeout) as sock:
+        sock.sendall(data)
+        chunks = []
+        while True:
+            try:
+                chunk = sock.recv(65536)
+            except (ConnectionResetError, TimeoutError):
+                break
+            if not chunk:
+                break
+            chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def raw(server, data, read_timeout=10):
+    return in_thread(lambda: _raw_exchange(server.port, data, read_timeout))
+
+
+def _status(response: bytes) -> int:
+    return int(response.split(b" ", 2)[1])
+
+
+@pytest.mark.parametrize("method", ["HEAD", "OPTIONS", "PATCH", "TRACE", "CONNECT", "PROPFIND"])
+@pytest.mark.parametrize("token", [None, TOKEN])
+def test_other_methods_never_reach_the_controller(server, controller, method, token):
+    status, _, body = fetch(server, "/state", method, token=token)
+    assert status == 501  # unsupported: no handler, so no token-gated data either
+    assert TOKEN.encode() not in body
+    assert controller.threads == set()
+
+
+def test_put_with_token_is_method_not_allowed(server, controller):
+    status, headers, _ = fetch(server, "/action", "PUT", b'{"action": "play-pause"}')
+    assert status == 405 and headers["Allow"] == "POST"
+    assert controller.calls == []
+
+
+@pytest.mark.parametrize("path, authorised", [
+    ("//state", 200),  # http.server folds leading slashes (open-redirect guard): same endpoint
+    ("/state/", 404), ("/STATE", 404), ("/state%00", 404), ("/%2e%2e/state", 404),
+    ("/./state", 404), ("/action/../state", 404), ("/state;t=x", 404), ("*", 404),
+])
+def test_path_tricks_need_the_token_and_match_exactly(server, controller, path, authorised):
+    request = f"GET {path} HTTP/1.0\r\n\r\n".encode()
+    assert _status(raw(server, request)) == 403
+    assert controller.threads == set()
+    request = f"GET {path} HTTP/1.0\r\n{remote.TOKEN_HEADER}: {TOKEN}\r\n\r\n".encode()
+    assert _status(raw(server, request)) == authorised
+
+
+def test_absolute_form_request_target_still_checks_the_token(server, controller):
+    assert _status(raw(server, b"GET http://evil.example/state HTTP/1.0\r\n\r\n")) == 403
+    ok = raw(server, f"GET http://evil.example/state?t={TOKEN} HTTP/1.0\r\n\r\n".encode())
+    assert _status(ok) == 200
+
+
+@pytest.mark.parametrize("query", [
+    f"token={TOKEN}",              # wrong parameter name
+    f"T={TOKEN}",
+    f"t=x&t={TOKEN}",              # only the first t counts
+    f"t={TOKEN[:-1]}",             # prefix
+    f"t={TOKEN}%00",               # suffix
+    f"t=%20{TOKEN}",
+    "t=%ff%fe",                    # not UTF-8
+    f"t[]={TOKEN}",
+])
+def test_token_lookalikes_in_the_query_are_forbidden(server, controller, query):
+    assert fetch(server, f"/state?{query}", token=None)[0] == 403
+    assert controller.threads == set()
+
+
+def test_header_token_wins_over_the_query(server, controller):
+    # a wrong header can't be rescued by a right ?t=, so a stale page can't mix them
+    assert fetch(server, f"/state?t={TOKEN}", token="stale")[0] == 403
+    assert fetch(server, "/state?t=stale", token=TOKEN)[0] == 200
+
+
+def test_non_latin1_header_bytes_are_forbidden(server, controller):
+    request = b"GET /state HTTP/1.0\r\n" + remote.TOKEN_HEADER.encode() + b": \xff\xfe\x00\r\n\r\n"
+    assert _status(raw(server, request)) == 403
+    assert controller.threads == set()
+
+
+def test_token_is_compared_in_constant_time(server, monkeypatch):
+    seen = []
+    real = remote.hmac.compare_digest
+
+    def spy(a, b):
+        seen.append((a, b))
+        return real(a, b)
+
+    monkeypatch.setattr(remote.hmac, "compare_digest", spy)
+    assert fetch(server, "/state", token="guess")[0] == 403
+    assert fetch(server, "/state")[0] == 200
+    assert seen == [(b"guess", TOKEN.encode()), (TOKEN.encode(), TOKEN.encode())]
+
+
+def test_responses_carry_safety_headers_and_no_version(server):
+    for path, token in (("/state", None), ("/nope", TOKEN), ("/state", TOKEN)):
+        _status_code, headers, _ = fetch(server, path, token=token)
+        assert headers["X-Content-Type-Options"] == "nosniff"
+        assert headers["Cache-Control"] == "no-store"
+        assert headers["Referrer-Policy"] == "no-referrer"
+        assert "Python" not in headers["Server"]
+        assert "Access-Control-Allow-Origin" not in headers  # no cross-origin reads
+
+
+def test_token_never_logged(server, controller, capfd):
+    fetch(server, f"/state?t={TOKEN}", token=None)
+    fetch(server, f"/nope?t={TOKEN}", token=None)
+    fetch(server, f"/state?t={TOKEN}x", token=None)
+    controller.fail = True
+    fetch(server, f"/state?t={TOKEN}", token=None)  # a 500 prints the error, not the URL
+    captured = capfd.readouterr()
+    assert TOKEN not in captured.err and TOKEN not in captured.out
+
+
+def test_pipelined_request_after_an_unread_body_is_never_run(server, controller):
+    """Bodies the server doesn't read (403/404/405) must not be parsed as the next request."""
+    smuggled = (f"POST /action HTTP/1.1\r\n{remote.TOKEN_HEADER}: {TOKEN}\r\n"
+                'Content-Length: 25\r\n\r\n{"action": "play-pause"}').encode()
+    for path, token in (("/nope", TOKEN), ("/state", TOKEN), ("/action", "bad")):
+        head = (f"POST {path} HTTP/1.1\r\nHost: x\r\nConnection: keep-alive\r\n"
+                f"{remote.TOKEN_HEADER}: {token}\r\nContent-Length: 0\r\n\r\n").encode()
+        response = raw(server, head + smuggled)
+        assert response.count(b"HTTP/1.0 ") == 1  # one response, then the server hung up
+    pump_until(lambda: False, 100)
+    assert controller.calls == []
+
+
+# --- attacker's view: bodies ---------------------------------------------------------------------
+
+def _post_raw(server, content_length, body=b"", path="/action", token=TOKEN, read_timeout=10):
+    head = f"POST {path} HTTP/1.0\r\n{remote.TOKEN_HEADER}: {token}\r\n"
+    if content_length is not None:
+        head += f"Content-Length: {content_length}\r\n"
+    return raw(server, head.encode() + b"\r\n" + body, read_timeout)
+
+
+@pytest.mark.parametrize("length, status", [("abc", 400), ("1e3", 400), ("5, 5", 400),
+                                            ("-1", 413), (str(remote.DRAIN_LIMIT + 1), 413)])
+def test_content_length_lies_are_rejected(server, controller, length, status):
+    assert _status(_post_raw(server, length, b'{"action": "play-pause"}')) == status
+    assert controller.calls == []
+
+
+def test_content_length_shorter_than_the_body_truncates_it(server, controller):
+    body = b'{"action": "play-pause"}'
+    assert _status(_post_raw(server, len(body) - 1, body)) == 400  # '{"action": "play-pause"'
+    assert controller.calls == []
+
+
+def test_content_length_longer_than_the_body_times_out(server, controller, monkeypatch, capfd):
+    """A client that promises more than it sends is cut off with 408 (it was a confusing 500)."""
+    monkeypatch.setattr(remote._Handler, "timeout", 0.5)
+
+    def stall():
+        with socket.create_connection(("127.0.0.1", server.port), timeout=10) as sock:
+            sock.sendall(f"POST /action HTTP/1.0\r\n{remote.TOKEN_HEADER}: {TOKEN}\r\n"
+                         f"Content-Length: 100\r\n\r\n{{\"action\"".encode())
+            return sock.recv(65536)  # never send the rest
+
+    assert _status(in_thread(stall)) == 408
+    assert controller.calls == []
+    assert "TimeoutError" not in capfd.readouterr().err  # not reported as an app bug
+    assert fetch(server, "/state")[0] == 200  # still serving
+
+
+def test_idle_connections_are_dropped(server, monkeypatch):
+    """Slowloris: a connection that never finishes its headers doesn't hold a thread forever."""
+    monkeypatch.setattr(remote._Handler, "timeout", 0.3)
+
+    def idle():
+        with socket.create_connection(("127.0.0.1", server.port), timeout=10) as sock:
+            sock.sendall(b"GET /state HTTP/1.0\r\nX-Slow: ")
+            return sock.recv(65536)
+
+    assert in_thread(idle) == b""  # the server closed it
+
+
+def test_forbidden_huge_body_is_not_read(server, controller):
+    def run():
+        conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=10)
+        conn.putrequest("POST", "/script")
+        conn.putheader("Content-Length", str(10 ** 9))
+        conn.endheaders()
+        conn.send(b"x" * 1024)
+        status = conn.getresponse().status
+        conn.close()
+        return status
+
+    assert in_thread(run) == 403
+    assert controller.calls == []
+
+
+@pytest.mark.parametrize("body", [
+    b"[" * 100_000 + b"]" * 100_000,                   # nesting deeper than the recursion limit
+    b'{"a":' * 50_000 + b"1" + b"}" * 50_000,
+    b'{"action": "jump", "fraction": 1' + b"0" * 5000 + b"}",  # past int's digit limit
+])
+def test_hostile_json_is_a_400_not_a_500(server, controller, body, capfd):
+    status, _, reply = fetch(server, "/action", "POST", body)
+    assert status == 400 and json.loads(reply)["error"] in ("invalid JSON", "unknown action")
+    assert controller.calls == []
+    assert "internal" not in capfd.readouterr().err
+
+
+@pytest.mark.parametrize("fraction", ["NaN", "Infinity", "-Infinity", "1e400", "1" + "0" * 400])
+def test_jump_rejects_non_finite_and_overflowing_numbers(server, controller, fraction):
+    body = ('{"action": "jump", "fraction": %s}' % fraction).encode()
+    assert fetch(server, "/action", "POST", body)[0] == 400
+    assert controller.calls == []
+
+
+@pytest.mark.parametrize("payload", [b'{"text": "a\\ud800b"}', b'{"text": "ok", "name": "\\udfff"}'])
+def test_script_with_lone_surrogates_is_rejected(server, controller, payload):
+    """JSON can encode text GTK can't hold; it used to fail on the main loop as a 500."""
+    status, _, body = fetch(server, "/script", "POST", payload)
+    assert status == 400 and "Unicode" in json.loads(body)["error"]
+    assert controller.calls == []
+
+
+def test_utf8_bom_and_non_utf8_bodies(server, controller):
+    assert fetch(server, "/action", "POST", b'\xef\xbb\xbf{"action": "faster"}')[0] == 400
+    assert fetch(server, "/action", "POST", '{"action": "faster"}'.encode("utf-16"))[0] == 400
+    assert controller.calls == []
+
+
+def test_duplicate_keys_last_one_wins_but_is_still_validated(server, controller):
+    body = b'{"action": "faster", "action": "explode"}'
+    assert fetch(server, "/action", "POST", body)[0] == 400
+    assert controller.calls == []
+
+
+def test_concurrent_requests_all_run_on_the_main_loop(server, controller):
+    results = []
+
+    def many():
+        threads = [threading.Thread(target=lambda: results.append(
+            _fetch(server.port, "/action", "POST", b'{"action": "faster"}', TOKEN)[0]))
+            for _ in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(10)
+
+    in_thread(many)
+    assert results == [200] * 8
+    assert controller.calls == [("faster",)] * 8
+    assert controller.threads == {threading.main_thread()}
+
+
+# --- lifecycle --------------------------------------------------------------------------------------
+
+def test_stop_returns_while_a_request_waits_for_the_main_loop(controller):
+    srv = RemoteServer(controller, TOKEN, port=0, host="127.0.0.1", call_timeout=2)
+    port = srv.start()
+    thread = threading.Thread(target=lambda: _fetch(port, "/state", token=TOKEN), daemon=True)
+    thread.start()
+    time.sleep(0.2)  # the request is now blocked in call_on_main (no loop running)
+    started = time.monotonic()
+    srv.stop()
+    assert time.monotonic() - started < 2
+    assert _refused(port)
+    thread.join(5)
+    pump_until(lambda: False, 50)  # let the late idle callback run
+
+
+def test_port_range_is_reported_and_capped_at_65535(controller, monkeypatch):
+    tried = []
+
+    def busy(address, handler):
+        tried.append(address[1])
+        raise OSError(98, "Address already in use")
+
+    monkeypatch.setattr(remote, "_Server", busy)
+    srv = RemoteServer(controller, TOKEN, port=65530, host="127.0.0.1")
+    with pytest.raises(OSError, match="65530–65535"):
+        srv.start()
+    assert tried == [65530, 65531, 65532, 65533, 65534, 65535]
+    assert not srv.running and srv.port is None
+
+
+def test_call_on_main_returns_values_and_reraises_errors():
+    assert in_thread(lambda: remote.call_on_main(lambda: 42)) == 42
+    with pytest.raises(KeyError):
+        in_thread(lambda: remote.call_on_main(lambda: {}["missing"]))
+
+
+def test_app_remote_state_clamps_progress_and_hides_empty_scripts():
+    app = FakeApp()
+    dropdown = app.remote_prompter()
+    dropdown.controller.progress_fraction = 1.7
+    dropdown.prompt_view.script = Script("   \n", "blank.md")
+    dropdown.state = "showing"
+    state = AppRemote(app).state()
+    assert state["progress"] == 1.0 and state["script_name"] == "" and state["shown"] is True
+    dropdown.controller.progress_fraction = -0.2
+    dropdown.state = "hiding"
+    state = AppRemote(app).state()
+    assert state["progress"] == 0.0 and state["shown"] is False
+
+
+# --- QR: decode what we encode ---------------------------------------------------------------------
+
+_GF_EXP = [0] * 512
+_x = 1
+for _i in range(255):
+    _GF_EXP[_i] = _x
+    _x <<= 1
+    if _x & 0x100:
+        _x ^= 0x11D
+for _i in range(255, 512):
+    _GF_EXP[_i] = _GF_EXP[_i - 255]
+
+
+def _gf_mul(a, b):
+    if a == 0 or b == 0:
+        return 0
+    return _GF_EXP[(_GF_LOG[a] + _GF_LOG[b]) % 255]
+
+
+_GF_LOG = [0] * 256
+for _i in range(255):
+    _GF_LOG[_GF_EXP[_i]] = _i
+
+
+def _read_format(modules):
+    """(ec level bits, mask) from the copy around the top-left finder, BCH-checked."""
+    bits = 0
+    coords = [(8, i) for i in range(6)] + [(8, 7), (8, 8), (7, 8)] + [(14 - i, 8) for i in range(9, 15)]
+    for i, (x, y) in enumerate(coords):
+        bits |= modules[y][x] << i
+    bits ^= 0x5412
+    data = bits >> 10
+    rem = data
+    for _ in range(10):
+        rem = (rem << 1) ^ ((rem >> 9) * 0x537)
+    assert (data << 10 | rem) == bits, "format bits fail their BCH check"
+    return data >> 3, data & 7
+
+
+def _decode(modules):
+    """Independent-ish decoder: unmask, read the zigzag, de-interleave, check RS, parse byte mode."""
+    size = len(modules)
+    version = (size - 17) // 4
+    level, mask = _read_format(modules)
+    reference = qr._Matrix(version)
+    reference.draw_function_patterns()  # which modules are function patterns
+    masks = qr._MASKS
+    bits = []
+    right = size - 1
+    while right >= 1:
+        if right == 6:
+            right = 5
+        upward = (right + 1) & 2 == 0
+        for vert in range(size):
+            y = size - 1 - vert if upward else vert
+            for x in (right, right - 1):
+                if not reference.function[y][x]:
+                    bits.append(modules[y][x] ^ masks[mask](x, y))
+        right -= 2
+    ec_len, groups = qr._BLOCKS_M[version]
+    sizes = [size_ for count, size_ in groups for _ in range(count)]
+    total = sum(sizes) + ec_len * len(sizes)
+    words = [int("".join(str(int(b)) for b in bits[i * 8:i * 8 + 8]), 2) for i in range(total)]
+    blocks = [[] for _ in sizes]
+    k = 0
+    for i in range(max(sizes)):
+        for b, n in enumerate(sizes):
+            if i < n:
+                blocks[b].append(words[k])
+                k += 1
+    for i in range(ec_len):
+        for b in range(len(sizes)):
+            blocks[b].append(words[k])
+            k += 1
+    for block in blocks:  # every syndrome of a valid RS codeword is zero
+        for j in range(ec_len):
+            s = 0
+            for w in block:
+                s = _gf_mul(s, _GF_EXP[j]) ^ w
+            assert s == 0, "Reed-Solomon check failed"
+    data = [w for block, n in zip(blocks, sizes) for w in block[:n]]
+    stream = "".join(f"{w:08b}" for w in data)
+    assert stream[:4] == "0100"  # byte mode
+    count_bits = 8 if version < 10 else 16
+    length = int(stream[4:4 + count_bits], 2)
+    start = 4 + count_bits
+    payload = bytes(int(stream[start + 8 * i:start + 8 * i + 8], 2) for i in range(length))
+    return level, mask, version, payload
+
+
+@pytest.mark.parametrize("length", [1, 14, 15, 26, 42, 62, 84, 106, 122, 152, 180, 213])
+def test_qr_round_trips_at_every_version(length):
+    text = ("http://192.168.1.20:8765/?t=" + "Zq3xYb7KpL0wR2sT9vU4mA" * 10)[:length]
+    level, mask, version, payload = _decode(qr.encode(text))
+    assert payload == text.encode() and level == 0  # level M
+    assert 0 <= mask <= 7
+    assert len(qr.encode(text)) == 17 + 4 * version
+
+
+@pytest.mark.parametrize("mask", range(8))
+def test_qr_every_mask_decodes(mask):
+    url = "http://10.0.0.7:8766/?t=abcDEF123_-xyz"
+    level, got_mask, _version, payload = _decode(qr.encode(url, mask=mask))
+    assert (level, got_mask, payload) == (0, mask, url.encode())
+
+
+def test_qr_utf8_and_bytes_input():
+    assert _decode(qr.encode("Grüße 🎤"))[3] == "Grüße 🎤".encode()
+    assert qr.encode(b"\x00\xff abc") == qr.encode(bytes([0, 255, 32, 97, 98, 99]))
+    assert _decode(qr.encode(b"\x00\xff abc"))[3] == b"\x00\xff abc"
+
+
+def test_qr_real_remote_link_fits():
+    url = remote.remote_urls(65535, remote.new_token(), ["192.168.100.200"])[0]
+    assert _decode(qr.encode(url))[3] == url.encode()

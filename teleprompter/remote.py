@@ -229,10 +229,15 @@ class _Handler(BaseHTTPRequestHandler):
         controller = self.remote.controller
         if action == "jump":
             fraction = data.get("fraction")
-            if (isinstance(fraction, bool) or not isinstance(fraction, (int, float))
-                    or not math.isfinite(fraction)):
+            if isinstance(fraction, bool) or not isinstance(fraction, (int, float)):
                 raise _BadRequest(400, "jump needs a fraction between 0 and 1")
-            fraction = min(1.0, max(0.0, float(fraction)))
+            try:
+                fraction = float(fraction)  # a 400-digit int overflows a float
+            except OverflowError:
+                raise _BadRequest(400, "jump needs a fraction between 0 and 1") from None
+            if not math.isfinite(fraction):
+                raise _BadRequest(400, "jump needs a fraction between 0 and 1")
+            fraction = min(1.0, max(0.0, fraction))
 
             def run():
                 controller.jump(fraction)
@@ -252,6 +257,11 @@ class _Handler(BaseHTTPRequestHandler):
             raise _BadRequest(400, "the script is empty")
         if not isinstance(name, str):
             raise _BadRequest(400, "name must be text")
+        try:  # JSON can carry lone surrogates ("\ud800"), which GTK can't take
+            text.encode("utf-8")
+            name.encode("utf-8")
+        except UnicodeEncodeError:
+            raise _BadRequest(400, "the script isn't valid Unicode") from None
         name = " ".join(name.split())[:MAX_NAME] or "From phone"
         controller = self.remote.controller
 
@@ -281,10 +291,16 @@ class _Handler(BaseHTTPRequestHandler):
             # instead of a connection reset; anything bigger is just cut off.
             self._discard_body(DRAIN_LIMIT)
             raise _BadRequest(413, "request too large")
-        raw = self.rfile.read(length)
+        try:
+            raw = self.rfile.read(length)
+        except TimeoutError:  # Content-Length promised more than the client sent
+            self.close_connection = True
+            raise _BadRequest(408, "request timed out") from None
         try:
             data = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
+        except (UnicodeDecodeError, ValueError, RecursionError):
+            # ValueError: bad JSON, or an integer past Python's digit limit;
+            # RecursionError: [[[[... nested thousands deep
             raise _BadRequest(400, "invalid JSON") from None
         if not isinstance(data, dict):
             raise _BadRequest(400, "expected a JSON object")

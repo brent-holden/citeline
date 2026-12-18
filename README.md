@@ -530,7 +530,11 @@ test, and a PDF drawn with cairo, read with each installed Poppler backend)
 is fully unit-tested headless; real speech recognition is tested on the
 model's recorded sample clips (needs `sherpa-onnx` and the model under
 `~/.cache/citeline/test-models/` or `$CITELINE_TEST_MODELS`, else
-those tests skip); the tray's D-Bus
+those tests skip), and voice follow is tested end to end on those recordings
+(English, Chinese and Japanese): each clip is played through the
+microphone's GStreamer pipeline into the real recogniser, and the test checks
+that the followed position and scroll land just past the spoken words of a
+longer script; the tray's D-Bus
 protocol and the global shortcuts (against a fake GlobalShortcuts portal) are
 tested on private buses (needs `dbus-daemon`); GTK-dependent tests skip automatically without a
 display. The

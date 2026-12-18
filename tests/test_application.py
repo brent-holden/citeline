@@ -863,6 +863,73 @@ def test_without_a_tray_host_the_editor_opens(settings, monkeypatch):
     run_app(settings, steps, use_tray=True)
 
 
+@pytest.fixture
+def no_tray(monkeypatch):
+    import citeline.application as application
+    monkeypatch.setattr(application, "tray_host_available", lambda *a: False)
+    monkeypatch.setattr(application.Application, "autostart_requester", staticmethod(lambda e: None))
+
+
+def test_without_a_tray_closing_the_editor_keeps_it_running(settings, no_tray):
+    """No tray icon: the editor hides on close, the app (and its drop-down) carries on."""
+    quit_calls = []
+
+    def steps(app):
+        yield 100
+        app.connect("shutdown", lambda *_: quit_calls.append(True))
+        app.editor.set_script_from_text("Hello there, this is a script.")  # starts the drop-down
+        yield 100
+        assert app.dropdown is not None and app.dropdown.get_visible()
+        app.editor.close()
+        yield 100
+        assert not app.editor.get_visible()
+        assert app.editor in app.get_windows()           # hidden, not destroyed
+        assert app.dropdown.get_visible() and not quit_calls
+        assert settings.get("running_hint_shown") is True  # told once
+        app.activate()                                    # opened again: the editor is back
+        yield 50
+        assert app.editor.get_visible()
+        app.dropdown.slide_up()                           # nothing on screen at all...
+        app.editor.close()
+        yield 600
+        assert not quit_calls                             # ...and still running
+
+    run_app(settings, steps, use_tray=True)
+
+
+def test_the_running_hint_is_not_shown_with_a_tray(settings, fake_tray):
+    def steps(app):
+        yield 100
+        app.activate()
+        yield 50
+        app.editor.close()
+        yield 50
+        assert not app.editor.get_visible()
+        assert settings.get("running_hint_shown") is False
+
+    run_app(settings, steps, use_tray=True)
+
+
+def test_quit_from_the_editor_menu_ends_the_app(settings, no_tray):
+    ended = []
+
+    def steps(app):
+        yield 100
+        app.connect("shutdown", lambda *_: ended.append(True))
+        assert app.get_accels_for_action("app.quit") == ["<Control>q"]
+        items = [app.editor.main_menu.get_item_link(i, "section")
+                 for i in range(app.editor.main_menu.get_n_items())]
+        actions = [m.get_item_attribute_value(j, "action", None).get_string()
+                   for m in items for j in range(m.get_n_items())]
+        assert "app.quit" in actions
+        app._quit_expected = True
+        app.activate_action("quit", None)
+        yield 2000                                        # run() returns well before this
+
+    run_app(settings, steps, use_tray=True)
+    assert ended
+
+
 def test_a_script_on_the_command_line_still_starts(settings, fake_tray):
     def steps(app):
         yield 300

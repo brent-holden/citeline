@@ -127,13 +127,18 @@ class MainWindow(Adw.ApplicationWindow):
         self.header_title = Adw.WindowTitle(title="Citeline", subtitle="")
         bar.set_title_widget(self.header_title)
 
-        # The primary menu (GNOME HIG): Settings, Keyboard Shortcuts, About.
+        # The primary menu (GNOME HIG): Settings, Keyboard Shortcuts, About, Quit.
         self.main_menu = Gio.Menu()
         section = Gio.Menu()
         section.append(_("_Settings"), "win.settings")
         section.append(_("_Keyboard Shortcuts"), "win.shortcuts")
         section.append(_("_About Citeline"), "win.about")
         self.main_menu.append_section(None, section)
+        # Closing the window leaves Citeline running (drop-down, shortcuts,
+        # remote); this ends it. app.quit comes from the Application.
+        quit_section = Gio.Menu()
+        quit_section.append(_("_Quit"), "app.quit")
+        self.main_menu.append_section(None, quit_section)
         self.menu_button = Gtk.MenuButton(icon_name="open-menu-symbolic",
                                           menu_model=self.main_menu, primary=True)
         self.menu_button.set_tooltip_text(_("Main Menu"))

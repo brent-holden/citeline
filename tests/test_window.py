@@ -664,9 +664,11 @@ def test_primary_menu_replaces_the_gear(settings):
         ("Settings", "win.settings"),
         ("Keyboard Shortcuts", "win.shortcuts"),
         ("About Citeline", "win.about"),
+        ("Quit", "app.quit"),
     ]
     for _label, action in menu_items(w.main_menu):
-        assert w.lookup_action(action.removeprefix("win.")) is not None
+        if action.startswith("win."):  # app.quit is the Application's
+            assert w.lookup_action(action.removeprefix("win.")) is not None
 
 
 def test_menu_settings_opens_the_settings_dialog(settings):

@@ -28,6 +28,7 @@ DEFAULTS: dict = {
     "scroll_mode": "speed",
     "show_time": True,
     "start_at_login": True,     # autostart (in the tray) via the Background portal
+    "running_hint_shown": False,  # told the user once that closing the editor (no tray) doesn't quit
     "tray_hint_shown": False,   # told the user once that it started in the tray          # time left / pace in the prompter
     "voice_language": "en",     # BCP-47 code; see speech/model.py LANGUAGES
     "voice_model": "",          # model id; "" = the recommended one for the language

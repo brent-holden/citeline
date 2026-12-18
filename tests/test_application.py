@@ -7,7 +7,7 @@ from tests.display_check import have_display  # noqa: E402
 if not have_display():
     pytest.skip("no display", allow_module_level=True)
 
-from gi.repository import GLib  # noqa: E402
+from gi.repository import Gio, GLib  # noqa: E402
 
 from teleprompter.application import (  # noqa: E402
     MENU_PLAY, MENU_QUIT, MENU_SHOW, Application,
@@ -37,7 +37,11 @@ class FakeTray:
 def run_app(settings, steps):
     """Run the app; steps(app) is a generator yielding ms to wait between checks."""
     app = Application(settings=settings, use_tray=False)
+    # Never hand off to a Teleprompter already running on this desktop's session bus
+    # (the test would then pass without running anything).
+    app.set_flags(Gio.ApplicationFlags.NON_UNIQUE)
     errors = []
+    finished = []
 
     def on_activate(_app):
         gen = steps(app)
@@ -46,6 +50,7 @@ def run_app(settings, steps):
             try:
                 delay = next(gen)
             except StopIteration:
+                finished.append(True)
                 app.quit()
                 return False
             except Exception as exc:  # surface assertion failures from inside the loop
@@ -62,6 +67,7 @@ def run_app(settings, steps):
     assert app.run([]) == 0
     if errors:
         raise errors[0]
+    assert finished or getattr(app, "_quit_expected", False), "the test steps never ran"
     return app
 
 
@@ -260,8 +266,175 @@ def test_settings_change_reaches_dropdown(settings):
 
 def test_quit_from_tray(settings):
     def steps(app):
+        app._quit_expected = True
         app.on_tray_menu(MENU_QUIT)
         yield 5000  # never reached: quit ends run()
         raise AssertionError("quit didn't stop the app")
 
     run_app(settings, steps)
+
+
+# --- phone remote -----------------------------------------------------------------------------
+
+def _remote_call(port, token, path, payload=None):
+    """HTTP from a worker thread (the app's main loop must keep running)."""
+    import json
+    import threading
+    import urllib.request
+
+    box = {}
+
+    def run():
+        req = urllib.request.Request(f"http://127.0.0.1:{port}{path}",
+                                     data=None if payload is None else json.dumps(payload).encode(),
+                                     headers={"X-Teleprompter-Token": token})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            box["result"] = (resp.status, json.loads(resp.read()))
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    return thread, box
+
+
+def _refused(port):
+    import socket
+    try:
+        socket.create_connection(("127.0.0.1", port), timeout=2).close()
+    except OSError:
+        return True
+    return False
+
+
+@pytest.fixture
+def remote_settings(settings):
+    settings.set("remote_port", 0)  # any free port: tests never collide with a real one
+    return settings
+
+
+def test_remote_is_off_by_default(settings):
+    def steps(app):
+        assert app.remote is None
+        yield 10
+
+    run_app(settings, steps)
+
+
+def test_enabling_the_setting_starts_the_remote_and_disabling_stops_it(remote_settings):
+    def steps(app):
+        assert app.remote is None
+        remote_settings.set("remote_enabled", True)
+        app.settings_changed("remote_enabled")
+        assert app.remote is not None and app.remote.running
+        token = remote_settings.get("remote_token")
+        assert token  # made on first enable
+        port, error = app.remote_status()
+        assert port == app.remote.port and error is None
+        thread, box = _remote_call(port, token, "/state")
+        yield 500
+        assert not thread.is_alive()
+        status, state = box["result"]
+        assert status == 200
+        assert state["running"] is False and state["shown"] is False
+        assert app.dropdown is None  # polling alone doesn't create the prompter
+
+        remote_settings.set("remote_token", "new-token")
+        app.settings_changed("remote_token")
+        assert app.remote.token == "new-token" and app.remote.port == port  # re-keyed in place
+
+        remote_settings.set("remote_enabled", False)
+        app.settings_changed("remote_enabled")
+        assert app.remote is None
+        assert app.remote_status() == (None, None)
+        assert _refused(port)
+
+    run_app(remote_settings, steps)
+
+
+def test_remote_enabled_at_startup_and_stopped_on_quit(remote_settings):
+    remote_settings.set("remote_enabled", True)
+    ports = []
+
+    def steps(app):
+        assert app.remote is not None
+        ports.append(app.remote.port)
+        yield 10
+
+    app = run_app(remote_settings, steps)
+    assert app.remote is None
+    assert _refused(ports[0])
+
+
+def test_remote_actions_drive_the_dropdown(remote_settings):
+    remote_settings.set("remote_enabled", True)
+
+    def steps(app):
+        app.start_prompter(SCRIPT)
+        yield 300
+        port, token = app.remote.port, remote_settings.get("remote_token")
+        thread, box = _remote_call(port, token, "/action", {"action": "play-pause"})
+        yield 300
+        assert box["result"][0] == 200
+        assert not app.dropdown.is_running  # it was playing: paused
+        assert box["result"][1]["running"] is False
+
+        thread, box = _remote_call(port, token, "/action", {"action": "faster"})
+        yield 300
+        assert app.dropdown.controller.wpm == 150
+        assert app.editor.editor_speed.get_value() == 150  # the slider follows
+        assert box["result"][1]["wpm"] == 150
+
+        thread, box = _remote_call(port, token, "/action", {"action": "jump", "fraction": 0.5})
+        yield 300
+        assert abs(app.dropdown.controller.progress_fraction - 0.5) < 0.05
+        assert abs(box["result"][1]["progress"] - 0.5) < 0.05
+
+        thread, box = _remote_call(port, token, "/action", {"action": "toggle-prompter"})
+        yield 600
+        assert app.dropdown.state == "hidden"
+        thread, box = _remote_call(port, token, "/action", {"action": "play-pause"})
+        yield 600
+        assert app.dropdown.state == "shown" and app.dropdown.is_running  # like the tray's Play
+
+    run_app(remote_settings, steps)
+
+
+def test_remote_script_loads_paused_and_fills_the_editor(remote_settings):
+    remote_settings.set("remote_enabled", True)
+
+    def steps(app):
+        port, token = app.remote.port, remote_settings.get("remote_token")
+        text = "Good evening and welcome to the show " * 10
+        thread, box = _remote_call(port, token, "/script", {"text": text, "name": "Take 2"})
+        yield 600
+        status, state = box["result"]
+        assert status == 200
+        assert app.dropdown.state == "shown"
+        assert not app.dropdown.is_running  # shown, paused at the top
+        assert app.dropdown.controller.word_count == 70
+        assert app.dropdown.controller.progress_fraction == 0.0
+        buf = app.editor.editor_buffer
+        assert buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False) == text
+        assert app.editor.header_title.get_subtitle() == "Take 2"
+        assert state["script_name"] == "Take 2" and state["running"] is False
+
+    run_app(remote_settings, steps)
+
+
+def test_remote_port_in_use_is_reported(remote_settings):
+    import socket
+    blocker = socket.socket()
+    blocker.bind(("0.0.0.0", 0))
+    blocker.listen(1)
+    busy = blocker.getsockname()[1]
+    remote_settings.set("remote_port", busy)
+    remote_settings.set("remote_enabled", True)
+
+    def steps(app):
+        assert app.remote is not None
+        assert app.remote.port != busy and app.remote_status()[0] == app.remote.port
+        yield 10
+
+    try:
+        run_app(remote_settings, steps)
+    finally:
+        blocker.close()

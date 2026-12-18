@@ -13,6 +13,8 @@ from gi.repository import Adw, Gdk, Gtk, Pango, PangoCairo  # noqa: E402
 from teleprompter.settings import SettingsStore  # noqa: E402
 
 
+QR_SIZE = 200        # px
+QR_QUIET_ZONE = 4    # modules of white border the QR spec asks for
 GSTREAMER_MISSING = "Needs GStreamer (gir1.2-gstreamer-1.0 / gstreamer1) to list microphones"
 
 
@@ -41,10 +43,13 @@ class SettingsDialog(Adw.PreferencesDialog):
         self,
         store: SettingsStore,
         on_change: Callable[[str, object], None] | None = None,
+        remote_status: Callable[[], tuple] | None = None,
     ) -> None:
         super().__init__(title="Settings")
         self.store = store
         self._on_change = on_change
+        # () -> (listening port or None, error or None), from the Application
+        self._remote_status = remote_status
 
         page = Adw.PreferencesPage()
         self.add(page)
@@ -243,6 +248,139 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.highlight_button.set_rgba(highlight)
         self.highlight_button.connect("notify::rgba", lambda *_: self._changed("highlight_color"))
         voice.add(self._row("Spoken-word highlight", self.highlight_button))
+
+        self._build_remote_group(page)
+
+    # --- phone remote ------------------------------------------------------------
+
+    def _build_remote_group(self, page) -> None:
+        remote = Adw.PreferencesGroup(
+            title="Phone remote",
+            description="Control the prompter from a phone or tablet on the same network: "
+                        "play/pause, speed, jump, and send a new script. Anyone with the link "
+                        "can control the prompter, so share it only with your crew.",
+        )
+        page.add(remote)
+        self.remote_group = remote
+
+        self.remote_switch = Gtk.Switch()
+        self.remote_switch.set_active(self.store.get("remote_enabled"))
+        self.remote_switch.connect("notify::active", lambda *_: self._on_remote_switch())
+        self.remote_switch_row = self._row("Allow phone remote", self.remote_switch)
+        remote.add(self.remote_switch_row)
+
+        self.remote_qr = Gtk.DrawingArea(halign=Gtk.Align.CENTER)
+        self.remote_qr.set_content_width(QR_SIZE)
+        self.remote_qr.set_content_height(QR_SIZE)
+        self.remote_qr.set_margin_top(12)
+        self.remote_qr.set_margin_bottom(12)
+        self.remote_qr.set_draw_func(self._draw_qr)
+        self.remote_qr.set_tooltip_text("Scan with your phone's camera")
+        self._qr_modules = None
+        self.remote_qr_row = Adw.PreferencesRow(activatable=False)
+        self.remote_qr_row.set_child(self.remote_qr)
+        # Groups can't insert rows mid-way, so the links (rebuilt on every change)
+        # get their own group between the switch and the options.
+        self.remote_links_group = Adw.PreferencesGroup()
+        page.add(self.remote_links_group)
+        self.remote_links_group.add(self.remote_qr_row)
+        self.remote_url_rows: list[Adw.ActionRow] = []
+        self.remote_urls: list[str] = []
+        self.remote_options_group = Adw.PreferencesGroup()
+        page.add(self.remote_options_group)
+
+        self.remote_new_link = Gtk.Button(label="New link", valign=Gtk.Align.CENTER)
+        self.remote_new_link.connect("clicked", lambda *_: self._new_remote_link())
+        self.remote_new_link_row = Adw.ActionRow(
+            title="New link", subtitle="Makes a new secret link; the old one stops working")
+        self.remote_new_link_row.add_suffix(self.remote_new_link)
+        self.remote_options_group.add(self.remote_new_link_row)
+
+        self.remote_port_spin = Gtk.SpinButton.new_with_range(1024, 65535, 1)
+        self.remote_port_spin.set_value(self.store.get("remote_port") or 8765)
+        self.remote_port_spin.connect("value-changed", lambda *_: self._changed("remote_port"))
+        self.remote_port_row = self._row("Port", self.remote_port_spin)
+        self.remote_port_row.set_subtitle("If it's busy, the next free port is used")
+        self.remote_options_group.add(self.remote_port_row)
+        self._refresh_remote()
+
+    def _on_remote_switch(self) -> None:
+        if self.remote_switch.get_active():
+            from teleprompter.remote import ensure_token
+            ensure_token(self.store)
+        self._changed("remote_enabled")
+
+    def _new_remote_link(self) -> None:
+        from teleprompter.remote import new_token
+        self.store.set("remote_token", new_token())
+        self.store.save()
+        if self._on_change is not None:
+            self._on_change("remote_token", self.store.get("remote_token"))
+        self._refresh_remote()
+
+    def _refresh_remote(self) -> None:
+        """Show the link(s), QR code and controls for the current remote state."""
+        from teleprompter.remote import remote_urls
+
+        enabled = self.store.get("remote_enabled")
+        port, error = self._remote_status() if self._remote_status is not None else (None, None)
+        port = port or self.store.get("remote_port")
+        for row in self.remote_url_rows:
+            self.remote_links_group.remove(row)
+        self.remote_url_rows = []
+        self.remote_urls = remote_urls(port, self.store.get("remote_token")) if enabled else []
+
+        if enabled and error:
+            self.remote_switch_row.set_subtitle(f"Couldn't start: {error}")
+        elif enabled and not self.remote_urls:
+            self.remote_switch_row.set_subtitle("No network connection found")
+        elif enabled:
+            self.remote_switch_row.set_subtitle(
+                "Open this link on your phone (same Wi-Fi or network)")
+        else:
+            self.remote_switch_row.set_subtitle("Off")
+        for url in self.remote_urls:
+            row = Adw.ActionRow(title=url, title_selectable=True)
+            row.add_css_class("monospace")
+            copy = Gtk.Button(icon_name="edit-copy-symbolic", valign=Gtk.Align.CENTER,
+                              tooltip_text="Copy link")
+            copy.add_css_class("flat")
+            copy.connect("clicked", lambda _b, u=url: self._copy(u))
+            row.add_suffix(copy)
+            self.remote_links_group.add(row)
+            self.remote_url_rows.append(row)
+
+        from teleprompter import qr
+        try:
+            self._qr_modules = qr.encode(self.remote_urls[0]) if self.remote_urls else None
+        except qr.QRError:
+            self._qr_modules = None
+        self.remote_qr_row.set_visible(self._qr_modules is not None)
+        self.remote_qr.queue_draw()
+        self.remote_links_group.set_visible(enabled and bool(self.remote_urls))
+        self.remote_options_group.set_visible(enabled)
+
+    def _copy(self, text: str) -> None:
+        self.get_clipboard().set(text)
+
+    def _draw_qr(self, _area, cr, width, height) -> None:
+        modules = self._qr_modules
+        if not modules:
+            return
+        count = len(modules) + 2 * QR_QUIET_ZONE
+        scale = max(1, min(width, height) // count)
+        side = scale * count
+        x0, y0 = (width - side) // 2, (height - side) // 2
+        cr.set_source_rgb(1, 1, 1)  # light background, as scanners expect
+        cr.rectangle(x0, y0, side, side)
+        cr.fill()
+        cr.set_source_rgb(0, 0, 0)
+        for y, row in enumerate(modules):
+            for x, dark in enumerate(row):
+                if dark:
+                    cr.rectangle(x0 + (x + QR_QUIET_ZONE) * scale,
+                                 y0 + (y + QR_QUIET_ZONE) * scale, scale, scale)
+        cr.fill()
 
     # --- microphone ------------------------------------------------------------
 
@@ -450,8 +588,12 @@ class SettingsDialog(Adw.PreferencesDialog):
             "voice_model": self.selected_model(),
             "microphone": self.selected_microphone(),
             "highlight_color": self.highlight_button.get_rgba().to_string(),
+            "remote_enabled": self.remote_switch.get_active(),
+            "remote_port": int(self.remote_port_spin.get_value()),
         }[key]
         self.store.set(key, value)
         self.store.save()
         if self._on_change is not None:
             self._on_change(key, value)
+        if key.startswith("remote_"):
+            self._refresh_remote()

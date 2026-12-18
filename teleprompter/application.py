@@ -51,6 +51,8 @@ class Application(Adw.Application):
         self.tray = None
         self.dropdown = None
         self.editor: MainWindow | None = None
+        self.remote = None          # remote.RemoteServer while the phone remote is on
+        self.remote_error: str | None = None
 
     # --- lifecycle -----------------------------------------------------------------
 
@@ -62,6 +64,7 @@ class Application(Adw.Application):
             self.settings = SettingsStore()
         if self.use_tray and tray_host_available():
             self._start_tray()
+        self._sync_remote()
 
     def do_activate(self) -> None:
         editor = self._ensure_editor()
@@ -71,6 +74,7 @@ class Application(Adw.Application):
             editor.set_script(script)
 
     def do_shutdown(self) -> None:
+        self._stop_remote()
         if self.tray is not None:
             self.tray.close()
         Adw.Application.do_shutdown(self)
@@ -110,7 +114,24 @@ class Application(Adw.Application):
         else:
             self.dropdown.toggle()
 
+    def play_pause(self) -> None:
+        """Tray/remote Play: show the drop-down and play or pause it."""
+        dropdown = self._ensure_dropdown()
+        dropdown.slide_down()
+        dropdown.toggle_playback()
+
+    def show_script(self, script) -> None:
+        """Load script into the drop-down and show it, paused at the top (phone remote)."""
+        if self.editor is not None:
+            self.editor.show_script_text(script)
+        dropdown = self._ensure_dropdown()
+        dropdown.set_script(script)
+        dropdown.slide_down()
+
     def settings_changed(self, key: str) -> None:
+        if key.startswith("remote_"):
+            self._sync_remote()
+            return
         if self.dropdown is not None:
             self.dropdown.apply_settings()
             if key == "default_wpm":
@@ -129,6 +150,44 @@ class Application(Adw.Application):
         """Speed changed in the drop-down (keys/buttons/tray): move the editor slider."""
         if self.editor is not None:
             self.editor.sync_speed(wpm)
+
+    # --- phone remote ----------------------------------------------------------------------
+
+    def remote_prompter(self):
+        """The prompter the phone remote drives: always the drop-down."""
+        return self._ensure_dropdown()
+
+    def remote_status(self) -> tuple[int | None, str | None]:
+        """(port it's listening on, or None; error starting it, or None)."""
+        return (self.remote.port if self.remote is not None else None), self.remote_error
+
+    def _sync_remote(self) -> None:
+        """Start, stop or re-key the phone remote to match the settings."""
+        from teleprompter import remote
+
+        if not self.settings.get("remote_enabled"):
+            self._stop_remote()
+            self.remote_error = None
+            return
+        token = remote.ensure_token(self.settings)
+        port = self.settings.get("remote_port")
+        if self.remote is not None and self.remote.requested_port != port:
+            self._stop_remote()
+        if self.remote is not None:
+            self.remote.token = token  # "New link": old links stop working at once
+            return
+        server = remote.RemoteServer(remote.AppRemote(self), token, port)
+        try:
+            server.start()
+        except OSError as exc:
+            self.remote_error = str(exc)
+            return
+        self.remote, self.remote_error = server, None
+
+    def _stop_remote(self) -> None:
+        if self.remote is not None:
+            self.remote.stop()
+            self.remote = None
 
     # --- tray -------------------------------------------------------------------------
 
@@ -165,8 +224,7 @@ class Application(Adw.Application):
             if self.dropdown is None:
                 self.activate()
             else:
-                self.dropdown.slide_down()
-                self.dropdown.toggle_playback()
+                self.play_pause()
         elif item_id == MENU_EDIT:
             self.activate()
         elif item_id == MENU_OPEN:

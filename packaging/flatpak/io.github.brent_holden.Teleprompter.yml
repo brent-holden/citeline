@@ -17,7 +17,9 @@ finish-args:
   # Voice follow: the microphone. There is no microphone portal yet, so this
   # is the standard route (PipeWire via its PulseAudio server).
   - --socket=pulseaudio
-  # Voice follow: downloading speech models (once per language)
+  # Network: downloading speech models (once per language), and the phone
+  # remote's small web server (off by default). --share=network keeps the
+  # host's network namespace, so listening on a LAN port needs nothing more.
   - --share=network
 # Opening script files goes through the portal (Gtk.FileDialog), so no
 # --filesystem access is needed.

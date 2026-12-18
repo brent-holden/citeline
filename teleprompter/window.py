@@ -285,17 +285,21 @@ class MainWindow(Adw.ApplicationWindow):
         """Load a script: into the drop-down (dropdown mode) or this window."""
         host = self._dropdown_host()
         if host is not None:
-            if self.prompt_view is not None:
-                self._show_editor()
-            current = self.editor_buffer.get_text(
-                self.editor_buffer.get_start_iter(), self.editor_buffer.get_end_iter(), False
-            )
-            if current != script.text:
-                self.editor_buffer.set_text(script.text)
-            self.header_title.set_subtitle(script.name)
+            self.show_script_text(script)
             host.start_prompter(script)
             return
         self._load_into_window(script)
+
+    def show_script_text(self, script: Script) -> None:
+        """Put script in the editor (the drop-down plays it), without starting anything."""
+        if self.prompt_view is not None:
+            self._show_editor()
+        current = self.editor_buffer.get_text(
+            self.editor_buffer.get_start_iter(), self.editor_buffer.get_end_iter(), False
+        )
+        if current != script.text:
+            self.editor_buffer.set_text(script.text)
+        self.header_title.set_subtitle(script.name)
 
     def _load_into_window(self, script: Script) -> None:
         """Swap this window into prompter mode."""
@@ -623,7 +627,9 @@ class MainWindow(Adw.ApplicationWindow):
         self.open_settings()
 
     def open_settings(self) -> None:
-        dialog = SettingsDialog(self.settings, on_change=self._on_setting_changed)
+        app = self.get_application()
+        dialog = SettingsDialog(self.settings, on_change=self._on_setting_changed,
+                                remote_status=getattr(app, "remote_status", None))
         dialog.present(self)
 
     def _on_setting_changed(self, key: str, value) -> None:

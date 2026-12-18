@@ -47,6 +47,9 @@ Built with Python, GTK 4 and libadwaita, so it looks at home on GNOME and Fedora
   always-dark background regardless of desktop theme, persisted between runs
   along with speed and flip settings
 - Paste a script into the editor, or open `.txt` / `.md` files
+- **Phone remote** (off by default): control the prompter from a phone or
+  tablet browser on the same network — play/pause, speed, jump, show/hide —
+  and send it a new script (*Director mode*). See [Phone remote](#phone-remote).
 
 ## Install
 
@@ -95,7 +98,8 @@ flatpak run io.github.brent_holden.Teleprompter
 
 The Flatpak bundles the speech recogniser (x86_64) and has microphone access
 (`--socket=pulseaudio` — Flatpak has no microphone portal yet) and network
-access (only used to download speech models).
+access (used to download speech models, and by the phone remote when you
+turn it on).
 
 ### From source
 
@@ -184,6 +188,42 @@ PulseAudio server provides it on Fedora). If something's missing, the
 prompter says what. Voice follow works in both the drop-down and the
 in-window (fullscreen) prompter.
 
+## Phone remote
+
+Control the prompter from a phone or tablet — handy when someone else runs
+the prompter, or the computer is across the room.
+
+1. *Settings → Phone remote → Allow phone remote*.
+2. Scan the QR code with the phone's camera, or open the link shown under it
+   (`http://<your computer's address>:8765/?t=<secret>`; copy button
+   alongside). The phone must be on the same network (Wi-Fi/LAN).
+
+The page has big buttons for **play/pause**, **restart**, **slower/faster**
+(with the current wpm), **voice follow** on/off and **show/hide the
+prompter**; a **progress bar** you can tap to jump; and the **time left**.
+Under *Director mode*, type or paste a script and press **Send to
+prompter**: it replaces the script, drops the prompter down and waits,
+paused at the top, for someone to press Play. It also appears in the editor.
+The remote drives the drop-down prompter.
+
+Security:
+
+- **Off by default.** Nothing listens on the network until you turn it on;
+  turning it off stops the server.
+- **Secret link.** The link carries a random token (128 bits). Every request
+  without it — or with an old one — is refused (403). Anyone who has the
+  link can control the prompter, so share it only with your crew. **New
+  link** in Settings makes a new token; the old link stops working at once.
+- **Local network only, plain HTTP.** It's meant for your home/studio
+  network: the traffic isn't encrypted, so don't use it on untrusted public
+  Wi-Fi, and don't forward the port to the internet.
+- It serves only its own built-in page and a small JSON API (no files from
+  disk), caps request sizes, and runs on port **8765** by default
+  (*Settings → Phone remote → Port*; if that's busy, the next free one is
+  used and shown). Fedora Workstation's firewall allows it out of the box;
+  on other setups you may need to open the port (e.g.
+  `sudo firewall-cmd --add-port=8765/tcp`).
+
 ## Keyboard and mouse
 
 | Input                  | Drop-down prompter            | In-window prompter            |
@@ -222,6 +262,8 @@ Via the gear button in the header bar (written to
   or an alternative; status, download, remove), microphone (system default
   or a specific input, with a live level test),
   spoken-word highlight colour
+- Phone remote: on/off (off by default), the link(s) to open with a QR code
+  and copy buttons, *New link* (new secret token), port (default 8765)
 
 ## Development
 
@@ -231,7 +273,8 @@ python3 -m pytest -v
 ```
 
 The core logic (`Script`, `ScrollController`, `Countdown`, `SettingsStore`,
-`PromptSession` — modes, countdown, time left and pace — drop-down placement, the speech-to-script matcher and model installer)
+`PromptSession` — modes, countdown, time left and pace — drop-down placement, the speech-to-script matcher and model installer,
+the phone remote's HTTP server and security checks, and its QR encoder)
 is fully unit-tested headless; real speech recognition is tested on the
 model's recorded sample clips (needs `sherpa-onnx` and the model under
 `~/.cache/teleprompter/test-models/` or `$TELEPROMPTER_TEST_MODELS`, else
@@ -278,7 +321,6 @@ git tag v0.4.1 && git push origin v0.4.1
 Planned on the same foundation (see
 [`docs/superpowers/specs/2026-12-16-linux-teleprompter-classic-design.md`](docs/superpowers/specs/2026-12-16-linux-teleprompter-classic-design.md)):
 
-- Remote control / Director mode (browser-based script editing)
 - `.pptx` presenter-notes import, multi-page scripts
 
 ## Credits

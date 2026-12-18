@@ -1,6 +1,6 @@
 # Citeline
 
-A teleprompter for Fedora Linux (and any GTK4 desktop), inspired by
+A teleprompter for GNOME, inspired by
 [Textream](https://github.com/f/textream) for macOS. It lives in your system
 tray; when you start a script, the prompter **drops down from the top of the
 screen**, centred under the top bar and above your other windows, and scrolls
@@ -8,7 +8,8 @@ at a steady words-per-minute rate you can adjust on the fly — or **follows
 your voice**, highlighting each word as you say it — in English and 34 other
 languages.
 
-Built with Python, GTK 4 and libadwaita, so it looks at home on GNOME and Fedora.
+Built with Python, GTK 4 and libadwaita, so it looks at home on GNOME, on any
+distribution.
 
 ![The drop-down prompter following the speaker's voice: the words already read are dimmed and the next ones sit on the reading line](data/screenshots/dropdown.png)
 

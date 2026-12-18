@@ -10,6 +10,7 @@ from gi.repository import GLib, Gtk  # noqa: E402
 from teleprompter.application import Application  # noqa: E402
 from teleprompter.script import Script  # noqa: E402
 from teleprompter.window import MainWindow  # noqa: E402
+from tests.loop import press  # noqa: E402
 
 
 def test_app_opens_with_sample_text():
@@ -128,3 +129,35 @@ def test_open_path_unreadable_is_forgotten(tmp_path):
     w = MainWindow()
     assert not w.open_path(str(bad))
     assert library.recent_files() == []
+
+
+# --- sections (markdown headings) --------------------------------------------------------------
+
+MD_TEXT = "# One\n" + "alpha " * 80 + "\n## Two\n" + "beta " * 80 + "\n# Three\n" + "gamma " * 80
+
+
+def test_sections_button_only_with_headings():
+    w = MainWindow(script=Script("one two three"))
+    assert not w.sections_button.get_visible()
+    w.set_script_from_text(MD_TEXT)
+    assert w.sections_button.get_visible()
+    assert w.sections_button.titles == ["One", "Two", "Three"]
+
+
+def test_section_menu_and_page_keys_jump():
+    w = MainWindow(script=Script(MD_TEXT, "talk.md"))
+    view = w.prompt_view
+    view.render(Gtk.Snapshot(), 800, 600)
+    tops = [view.line_top_px(s.byte) for s in view.sections]
+    w.sections_button.choose(1)
+    assert w.controller.position_px == pytest.approx(tops[1]) and tops[1] > 0
+    assert press(w, "Page_Down")
+    assert w.controller.position_px == pytest.approx(tops[2])
+    assert press(w, "Page_Up")
+    assert w.controller.position_px == pytest.approx(tops[1])
+
+
+def test_page_keys_stay_with_the_editor():
+    w = MainWindow()  # editor, no prompter
+    assert press(w, "Page_Down") is False
+    assert press(w, "Page_Up") is False

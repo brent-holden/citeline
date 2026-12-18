@@ -472,3 +472,75 @@ def test_new_script_gets_a_new_recognizer_with_its_words():
     voice.start()
     assert FakeListener.instances[-1] is not first
     assert FakeListener.instances[-1].hotwords == ["gamma", "delta"]
+
+
+# --- markdown scripts ---------------------------------------------------------------------------
+
+MD_TEXT = ("# Opening\n**Good morning** everyone, [smile] and *thanks* for _joining_. "
+           "Today [pause] I want to walk you through how our team rebuilt the pipeline. ") * 4
+
+
+def make_md_view(text=MD_TEXT, width=600, height=300):
+    controller = ScrollController()
+    view = PromptView(Script(text), controller, font_size=30)
+    view.render(Gtk.Snapshot(), width, height)
+    return view, controller
+
+
+def test_markdown_highlight_lands_on_display_words():
+    view, controller = make_md_view()
+    voice = make_voice(view, controller)
+    voice.start()
+    FakeListener.instances[0].say("opening good morning everyone and thanks for joining")
+    shown = view.display.text.encode()
+    said = shown[:view.spoken_end].decode().replace("\u00a0", " ")
+    assert said == "Opening\nGood morning everyone,  smile  and thanks for joining."
+    start, end = view._current
+    assert shown[start:end].decode() == "joining."
+
+
+def test_markdown_highlight_with_unicode_and_markup_inside_words():
+    text = "Ça **marche** très [pause] _bien_, 中文 **字幕** ok"
+    view, controller = make_md_view(text)
+    voice = make_voice(view, controller)
+    voice.start()
+    FakeListener.instances[0].say("ça marche très bien 中 文 字 幕")
+    shown = view.display.text.encode()
+    start, end = view._current
+    assert shown[start:end].decode() == "幕"
+    assert shown[:view.spoken_end].decode().replace("\u00a0", " ") == "Ça marche très  pause  bien, 中文 字幕"
+
+
+def test_markdown_spoken_words_drawn_in_highlight_colour():
+    view, controller = make_md_view()
+    voice = make_voice(view, controller)
+    voice.start()
+    FakeListener.instances[0].say("opening good morning everyone")
+    colors = set(text_colors(view))
+    amber = (1.0, 0.79, 0.3)
+    assert amber + (0.6,) in colors and amber + (1.0,) in colors
+    assert (1.0, 1.0, 1.0, 1.0) in colors
+
+
+def test_markdown_click_jump_follows_from_display_line():
+    view, controller = make_md_view()
+    voice = make_voice(view, controller)
+    voice.start()
+    voice.jump_to_fraction(0.5)
+    position = voice.matcher.position
+    word = voice.matcher.words[position]
+    line_byte = view.byte_at_fraction(0.5)
+    assert word.end > line_byte
+    assert view.display.text.encode()[word.start:word.end].decode().strip()
+
+
+def test_section_jump_in_voice_mode_follows_from_the_heading(dropdown):
+    text = "# One\n" + "alpha " * 60 + "\n## Second part\n" + "beta " * 60
+    dropdown.set_script(Script(text, "talk.md"))
+    dropdown.mic_button.set_active(True)
+    dropdown.prompt_view.render(Gtk.Snapshot(), 700, 300)
+    dropdown.sections_button.choose(1)
+    words = dropdown.voice.matcher.words
+    position = dropdown.voice.matcher.position
+    shown = dropdown.prompt_view.display.text.encode()
+    assert shown[words[position].start:words[position].end].decode() == "Second"

@@ -13,6 +13,7 @@ from teleprompter import voice_follow  # noqa: E402
 from teleprompter.dropdown import rgba, voice_text  # noqa: E402
 from teleprompter.prompt_view import PromptView  # noqa: E402
 from teleprompter.script import Script, ScriptError  # noqa: E402
+from teleprompter.sections_menu import SectionsButton  # noqa: E402
 from teleprompter.scroll_controller import MAX_WPM, MIN_WPM, ScrollController  # noqa: E402
 from teleprompter.settings import SettingsStore  # noqa: E402
 from teleprompter.session import PromptSession  # noqa: E402
@@ -49,6 +50,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.control_revealer: Gtk.Revealer | None = None
         self.flip_h_button: Gtk.ToggleButton | None = None
         self.flip_v_button: Gtk.ToggleButton | None = None
+        self.sections_button: SectionsButton | None = None
 
         self.set_default_size(1000, 700)
         self.set_title("Teleprompter")
@@ -130,6 +132,8 @@ class MainWindow(Adw.ApplicationWindow):
         add("f", lambda *_: self.toggle_fullscreen())
         add("Escape", lambda *_: self._on_escape())
         add("v", lambda *_: self._on_v())
+        add("Page_Down", lambda *_: self._on_section_step(+1))
+        add("Page_Up", lambda *_: self._on_section_step(-1))
         add("Return", lambda *_: self._on_start_from_editor(),
             modifiers=Gdk.ModifierType.CONTROL_MASK)
 
@@ -439,6 +443,8 @@ class MainWindow(Adw.ApplicationWindow):
         self.flip_h_button.connect("toggled", lambda *_: self._on_flip_changed())
         self.flip_v_button.connect("toggled", lambda *_: self._on_flip_changed())
 
+        self.sections_button = SectionsButton(lambda index: self.session.jump_to_section(index))
+
         control_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         control_bar.set_margin_top(12)
         control_bar.set_margin_bottom(12)
@@ -446,7 +452,7 @@ class MainWindow(Adw.ApplicationWindow):
         control_bar.set_margin_end(18)
         control_bar.add_css_class("osd")
         for child in (self.play_button, self.speed_scale, self.wpm_label, self.mic_button,
-                      self.flip_h_button, self.flip_v_button):
+                      self.sections_button, self.flip_h_button, self.flip_v_button):
             control_bar.append(child)
 
         self.control_revealer = Gtk.Revealer(valign=Gtk.Align.END,
@@ -592,6 +598,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.mic_indicator.set_visible(listening)
         if not listening:
             self.mic_level.set_value(0)
+        self.sections_button.set_sections(self.session.sections)
         self._refresh_time()
 
     def _refresh_time(self) -> bool:
@@ -612,7 +619,8 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _hide_controls(self) -> bool:
         self._hide_source = None
-        if self.control_revealer is not None and self.session is not None and self.session.is_running:
+        if (self.control_revealer is not None and self.session is not None
+                and self.session.is_running and not self.sections_button.get_active()):
             self.control_revealer.set_reveal_child(False)
         return GLib.SOURCE_REMOVE
 
@@ -690,6 +698,12 @@ class MainWindow(Adw.ApplicationWindow):
         if self.prompt_view is None:
             return False  # typing in the editor
         self.mic_button.set_active(not self.mic_button.get_active())
+        return True
+
+    def _on_section_step(self, direction: int) -> bool:
+        if self.prompt_view is None or self.session is None:
+            return False  # the editor keeps PageUp/PageDown
+        self.session.step_section(direction)
         return True
 
     def _on_escape(self) -> bool:

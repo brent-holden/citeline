@@ -9,7 +9,7 @@ if not have_display():
 
 from gi.repository import GLib, Gtk  # noqa: E402
 
-from tests.loop import pump_for, pump_until  # noqa: E402
+from tests.loop import press, pump_for, pump_until  # noqa: E402
 from teleprompter.dropdown import HIDDEN, SHOWN, DropdownWindow  # noqa: E402
 from teleprompter.overlay import SLIDE_MS  # noqa: E402
 from teleprompter.script import Script  # noqa: E402
@@ -239,3 +239,54 @@ def test_drag_end_adds_to_the_offset(dropdown, settings):
     assert settings.get("dropdown_offset") == 150
     dropdown._on_drag_end(None, 1, 0)  # a click, not a drag
     assert settings.get("dropdown_offset") == 150
+
+
+# --- sections (markdown headings) --------------------------------------------------------------
+
+MD_SCRIPT = Script("# One\n" + "alpha " * 80 + "\n## Two\n" + "beta " * 80
+                   + "\n# Three\n" + "gamma " * 80, "talk.md")
+
+
+def test_sections_button_hidden_without_headings(dropdown):
+    assert not dropdown.sections_button.get_visible()
+
+
+def test_sections_button_lists_headings(settings):
+    d = DropdownWindow(settings)
+    d.set_script(MD_SCRIPT)
+    assert d.sections_button.get_visible()
+    assert d.sections_button.titles == ["One", "Two", "Three"]
+    d.set_script(SCRIPT)
+    assert not d.sections_button.get_visible()
+    d.destroy()
+
+
+def test_choosing_a_section_jumps_there(settings):
+    d = DropdownWindow(settings)
+    d.set_script(MD_SCRIPT)
+    d.prompt_view.render(Gtk.Snapshot(), 700, 300)  # lay out
+    d.sections_button.choose(2)
+    view = d.prompt_view
+    assert d.controller.position_px == pytest.approx(view.line_top_px(view.sections[2].byte))
+    assert d.controller.position_px > 0
+    d.destroy()
+
+
+def test_page_keys_step_through_sections(settings):
+    d = DropdownWindow(settings)
+    d.set_script(MD_SCRIPT)
+    view = d.prompt_view
+    view.render(Gtk.Snapshot(), 700, 300)
+    tops = [view.line_top_px(s.byte) for s in view.sections]
+    press(d, "Page_Down")
+    assert d.controller.position_px == pytest.approx(tops[1])
+    press(d, "Page_Down")
+    assert d.controller.position_px == pytest.approx(tops[2])
+    press(d, "Page_Down")  # no further section: stays
+    assert d.controller.position_px == pytest.approx(tops[2])
+    press(d, "Page_Up")
+    assert d.controller.position_px == pytest.approx(tops[1])
+    press(d, "Page_Up")
+    press(d, "Page_Up")
+    assert d.controller.position_px == 0.0
+    d.destroy()

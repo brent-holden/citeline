@@ -51,17 +51,25 @@ class Word:
     end: int
 
 
-def script_words(text: str) -> list[Word]:
-    """Speakable words of the script with their byte ranges."""
-    hidden = [(m.start(), m.end()) for m in _ANNOTATION.finditer(text)]
+def script_words(text: str, hidden=()) -> list[Word]:
+    """Speakable words of the script with their byte ranges.
+
+    [annotations] are skipped, as are the byte ranges in hidden (e.g. cue
+    chips whose brackets markup.render has already removed).
+    """
+    skip = [(len(text[:m.start()].encode()), len(text[:m.end()].encode()))
+            for m in _ANNOTATION.finditer(text)]
+    skip.extend(hidden)
     words = []
+    char, start = 0, 0
     for m in _TOKEN.finditer(text):
-        if any(a <= m.start() < b for a, b in hidden):
+        start += len(text[char:m.start()].encode())  # running byte offset
+        char = m.start()
+        if any(a <= start < b for a, b in skip):
             continue
         norm = normalize(m.group())
         if not norm:
             continue
-        start = len(text[:m.start()].encode())
         words.append(Word(norm, start, start + len(m.group().encode())))
     return words
 
@@ -99,8 +107,8 @@ def fuzzy_match(spoken: str, script: str) -> bool:
 class Matcher:
     """Tracks how many script words have been spoken."""
 
-    def __init__(self, text: str = "") -> None:
-        self.words = script_words(text)
+    def __init__(self, text: str = "", hidden=()) -> None:
+        self.words = script_words(text, hidden)
         self.reset()
 
     def reset(self, word_index: int = 0) -> None:

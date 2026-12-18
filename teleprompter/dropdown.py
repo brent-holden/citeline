@@ -21,6 +21,7 @@ from teleprompter import voice_follow  # noqa: E402
 from teleprompter.placement import Placement  # noqa: E402
 from teleprompter.prompt_view import PromptView  # noqa: E402
 from teleprompter.script import Script  # noqa: E402
+from teleprompter.sections_menu import SectionsButton  # noqa: E402
 from teleprompter.scroll_controller import ScrollController  # noqa: E402
 from teleprompter.session import PromptSession  # noqa: E402
 
@@ -177,6 +178,8 @@ class DropdownWindow(Gtk.Window):
         self.mic_button.connect("toggled", self._on_mic_toggled)
         self.wpm_label = Gtk.Label()
         self.wpm_label.set_width_chars(9)
+        self.sections_button = SectionsButton(self.jump_to_section)
+        self.sections_button.popover.connect("closed", lambda *_: self._maybe_hide_controls())
 
         # Drag sideways to sit the panel under your camera.
         self.drag_handle = Gtk.Image(icon_name="list-drag-handle-symbolic")
@@ -194,8 +197,9 @@ class DropdownWindow(Gtk.Window):
         box.set_margin_bottom(10)
         box.add_css_class("dropdown-controls")
         for child in (self.drag_handle, restart, self.slower_button, self.play_button,
-                      self.faster_button, self.wpm_label, self.mic_button, close):
-            if isinstance(child, Gtk.Button):  # ToggleButton is a Button
+                      self.faster_button, self.wpm_label, self.mic_button,
+                      self.sections_button, close):
+            if isinstance(child, (Gtk.Button, Gtk.MenuButton)):  # ToggleButton is a Button
                 child.add_css_class("flat")
                 child.add_css_class("circular")
             box.append(child)
@@ -265,6 +269,8 @@ class DropdownWindow(Gtk.Window):
         add("Down", lambda: self.change_speed(-WPM_STEP))
         add("Escape", self.slide_up)
         add("v", lambda: self.mic_button.set_active(not self.mic_button.get_active()))
+        add("Page_Down", lambda: self.session.step_section(+1))
+        add("Page_Up", lambda: self.session.step_section(-1))
         self.add_controller(sc)
 
     # --- script / settings ------------------------------------------------------------------
@@ -374,6 +380,9 @@ class DropdownWindow(Gtk.Window):
     def restart(self) -> None:
         self.session.restart()
 
+    def jump_to_section(self, index: int) -> None:
+        self.session.jump_to_section(index)
+
     def change_speed(self, delta: float) -> None:
         """User changed speed here (keys/buttons/tray scroll): tell listeners."""
         self.session.change_speed(delta)
@@ -417,6 +426,7 @@ class DropdownWindow(Gtk.Window):
         self.mic_indicator.set_visible(listening)
         if not listening:
             self.mic_level.set_value(0)
+        self.sections_button.set_sections(self.session.sections)
         self._refresh_time()
 
     def _refresh_time(self) -> bool:
@@ -426,7 +436,7 @@ class DropdownWindow(Gtk.Window):
         return GLib.SOURCE_CONTINUE
 
     def _maybe_hide_controls(self) -> None:
-        if self.session.is_running:
+        if self.session.is_running and not self.sections_button.get_active():
             self.controls_revealer.set_reveal_child(False)
 
     def _on_jump(self, view, fraction: float) -> None:

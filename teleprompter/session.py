@@ -273,6 +273,34 @@ class PromptSession:
         self.view.queue_draw()
         self._changed()
 
+    # --- sections (markdown headings) --------------------------------------------------------
+
+    @property
+    def sections(self) -> list:
+        """The script's headings (markup.Section), in order."""
+        return list(self.view.sections) if self.view.script is not None else []
+
+    def jump_to_section(self, index: int) -> None:
+        """Put section index's heading on the reading line."""
+        if 0 <= index < len(self.sections):
+            self.jump_to_fraction(self.view.section_fraction(index))
+
+    def step_section(self, direction: int) -> bool:
+        """Next (direction > 0) or previous section; True if it moved.
+
+        Back from before the first heading goes to the top of the script.
+        """
+        if not self.sections:
+            return False
+        index = self.view.section_at(self.controller.progress_fraction, direction)
+        if index is not None:
+            self.jump_to_section(index)
+            return True
+        if direction < 0 and self.controller.position_px > 0:
+            self.jump_to_fraction(0.0)
+            return True
+        return False
+
     def change_speed(self, delta: float) -> None:
         """User changed speed here (keys/buttons/tray/remote): tell listeners."""
         self.set_speed(self.controller.wpm + delta)

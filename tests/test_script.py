@@ -42,3 +42,14 @@ def test_display_and_sections():
     s = Script("# One\ntext\n## Two\nmore")
     assert s.display.text == "One\ntext\nTwo\nmore"
     assert [x.title for x in s.sections] == ["One", "Two"]
+
+
+def test_word_count_of_chinese_and_japanese_scripts():
+    # per character, like voice follow: a sentence isn't one "word" (scroll speed)
+    assert Script("大家好，谢谢大家。").word_count == 7
+    assert Script("# 第一章\n国が [停顿] あなた").word_count == 3 + 5
+
+
+def test_word_count_ignores_a_stray_bracket_across_lines():
+    assert Script("one [two\nthree four]").word_count == 4
+    assert Script("one [two three four five]").word_count == 1

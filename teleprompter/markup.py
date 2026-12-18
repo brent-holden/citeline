@@ -20,6 +20,8 @@ import re
 from dataclasses import dataclass, field
 from functools import lru_cache
 
+from teleprompter.speech.matcher import tokens
+
 BOLD, ITALIC, CUE, BULLET = "bold", "italic", "cue", "bullet"
 HEADING = "heading"  # Span.level = 1..6
 
@@ -30,7 +32,7 @@ CUE_MAX_CHARS = 32
 
 _HEADING = re.compile(r"(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
 _BULLET = re.compile(r"([ \t]*)[-*][ \t]+")
-_ANNOTATION = re.compile(r"\[[^\]]*\]")
+_ANNOTATION = re.compile(r"\[[^\]\n]*\]")  # one line: a stray "[" mustn't hide paragraphs
 
 # Inline patterns, tried in this order when two start at the same place.
 _CUE = re.compile(r"\[([^\[\]\n]+)\](?!\()")  # not a [link](url)
@@ -204,4 +206,5 @@ def word_count(source: str) -> int:
             last = end
     pieces.append(data[last:])
     text = b" ".join(pieces).decode()
-    return sum(1 for token in text.split() if any(ch.isalnum() for ch in token))
+    # As voice follow counts them: words, or characters in unspaced scripts (CJK, Thai).
+    return len(tokens(text))

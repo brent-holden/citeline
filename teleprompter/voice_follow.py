@@ -160,7 +160,9 @@ class VoiceFollow:
             return
         if not is_installed(self.spec):
             self._set(DOWNLOADING, "0%")
-            Download.start(self.spec, self._on_download_progress, self._on_download_done)
+            spec = self.spec  # if the model changes meanwhile, this download is old news
+            Download.start(spec, lambda fraction: self._on_download_progress(fraction, spec),
+                           lambda error: self._on_download_done(error, spec))
             return
         if self._listener is None:
             self._listener = self._listener_factory(
@@ -323,10 +325,14 @@ class VoiceFollow:
         self._want_listen = False
         self._set(ERROR, message)
 
-    def _on_download_progress(self, fraction: float) -> None:
+    def _on_download_progress(self, fraction: float, spec) -> None:
+        if spec is not self.spec:
+            return
         self._set(DOWNLOADING, f"{int(fraction * 100)}%")
 
-    def _on_download_done(self, error) -> None:
+    def _on_download_done(self, error, spec) -> None:
+        if spec is not self.spec:
+            return
         if error:
             self._want_listen = False
             self._set(ERROR, f"Couldn't download the speech model: {error}")

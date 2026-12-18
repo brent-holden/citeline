@@ -235,3 +235,177 @@ def test_new_script_relayouts():
     view.script = Script("**three** four")
     render_root(view)
     assert view._layout.get_text() == "three four"
+
+
+# --- audit: highlighting attributes, geometry before/after layout -------------------------
+
+from gi.repository import Pango  # noqa: E402
+
+from teleprompter import prompt_view as pv  # noqa: E402
+
+
+def attr_ranges(view, attr_type):
+    """[(start, end)] of the layout's attributes of one Pango type."""
+    attrs = view._layout.get_attributes()
+    if attrs is None:
+        return []
+    return [(a.start_index, a.end_index) for a in attrs.get_attributes()
+            if a.klass.type == attr_type]
+
+
+def test_highlight_without_a_current_word_softens_everything_spoken():
+    view, _ = make_view("one two three four")
+    render_root(view)
+    view.set_spoken(7)
+    assert attr_ranges(view, Pango.AttrType.FOREGROUND) == [(0, 7)]
+    assert attr_ranges(view, Pango.AttrType.FOREGROUND_ALPHA) == [(0, 7)]
+    assert attr_ranges(view, Pango.AttrType.UNDERLINE) == []
+
+
+def test_current_word_is_underlined_at_full_strength():
+    view, _ = make_view("one two three four")
+    render_root(view)
+    view.set_spoken(7, (4, 7))
+    assert attr_ranges(view, Pango.AttrType.UNDERLINE) == [(4, 7)]
+    assert attr_ranges(view, Pango.AttrType.FOREGROUND_ALPHA) == [(0, 4)]   # earlier words dimmed
+
+
+def test_clearing_the_highlight_restores_plain_text():
+    view, _ = make_view("one two three four")
+    render_root(view)
+    view.set_spoken(7, (4, 7))
+    view.set_spoken(-3)                        # clamped to 0
+    assert view.spoken_end == 0
+    assert view._layout.get_attributes() is None
+
+
+def test_highlight_survives_relayout_and_typography_changes():
+    view, _ = make_view("one two three four")
+    view.set_spoken(7, (4, 7))                 # before any layout
+    render_root(view)
+    assert attr_ranges(view, Pango.AttrType.UNDERLINE) == [(4, 7)]
+    view.apply_typography("Sans", 30, 1.2)
+    render_root(view)
+    assert attr_ranges(view, Pango.AttrType.UNDERLINE) == [(4, 7)]
+
+
+def test_highlight_and_markup_byte_ranges_coexist_with_unicode():
+    text = "# Überblick\n**中文** café [pause] end"
+    view, _ = make_view(text)
+    render_root(view)
+    shown = view.display.text.encode()
+    upto = shown.index("café".encode()) + len("café".encode())
+    view.set_spoken(upto, (upto - len("café".encode()), upto))
+    weights = attr_ranges(view, Pango.AttrType.WEIGHT)
+    assert [shown[a:b].decode() for a, b in weights] == ["Überblick", "中文"]
+    (a, b), = attr_ranges(view, Pango.AttrType.UNDERLINE)
+    assert shown[a:b].decode() == "café"
+    scales = attr_ranges(view, Pango.AttrType.SCALE)
+    assert [shown[a:b].decode().strip(" ") for a, b in scales] == ["Überblick", "pause"]
+    # every attribute boundary falls on a character boundary
+    for start, end in weights + scales + [(a, b)]:
+        shown[start:end].decode()
+
+
+def test_highlight_colour_change_reapplies():
+    from gi.repository import Gdk
+    view, _ = make_view("one two")
+    render_root(view)
+    view.set_spoken(3, (0, 3))
+    red = Gdk.RGBA()
+    red.parse("#ff0000")
+    view.set_highlight_color(red)
+    attrs = view._layout.get_attributes().get_attributes()
+    fg = next(a for a in attrs if a.klass.type == Pango.AttrType.FOREGROUND)
+    c = fg.as_color().color
+    assert (c.red, c.green, c.blue) == (65535, 0, 0)
+
+
+def test_deep_headings_are_bold_at_body_size():
+    view, _ = make_view("#### Four\nbody")
+    render_root(view)
+    assert attr_ranges(view, Pango.AttrType.WEIGHT) == [(0, 4)]
+    scale = next(a for a in view._layout.get_attributes().get_attributes()
+                 if a.klass.type == Pango.AttrType.SCALE)
+    assert scale.as_float().value == pytest.approx(1.0)
+    assert pv.HEADING_SCALE.get(4, 1.0) == 1.0
+
+
+def test_geometry_before_layout():
+    view, _ = make_view(SECTIONS_TEXT)
+    assert view.byte_at_fraction(0.5) == 0
+    assert view.line_top_px(10) is None
+    # section fractions are estimated from byte offsets until laid out
+    total = len(view.display.text.encode())
+    assert view.section_fraction(1) == pytest.approx(view.sections[1].byte / total)
+
+
+def test_byte_at_fraction_returns_line_starts():
+    view, _ = make_view(LONG_TEXT)
+    render_root(view)
+    data = view.display.text.encode()
+    assert view.byte_at_fraction(0.0) == 0
+    assert view.byte_at_fraction(-1.0) == 0
+    starts = {line.start_index for line in view._layout.get_lines_readonly()}
+    for f in (0.1, 0.33, 0.5, 0.9, 1.0, 2.0):
+        b = view.byte_at_fraction(f)
+        assert b in starts and 0 <= b <= len(data)
+    assert view.byte_at_fraction(0.9) > view.byte_at_fraction(0.1)
+
+
+def test_byte_at_fraction_and_line_top_with_cjk():
+    text = "中文字幕测试，" * 80
+    view, _ = make_view(text)
+    render_root(view)
+    data = view.display.text.encode()
+    b = view.byte_at_fraction(0.5)
+    assert 0 < b < len(data)
+    data[b:].decode()                         # a character boundary
+    top = view.line_top_px(b)
+    assert top > 0
+    # the found line is the one at the fraction's height (within a line's height)
+    line_px = view._layout.get_pixel_size().height / view._layout.get_line_count()
+    assert abs(top - 0.5 * view._layout_height) <= line_px
+
+
+def test_line_top_px_clamps_out_of_range_bytes():
+    view, _ = make_view(LONG_TEXT)
+    render_root(view)
+    end = len(view.display.text.encode())
+    assert view.line_top_px(-10) == view.line_top_px(0) == 0.0
+    assert view.line_top_px(10 ** 9) == view.line_top_px(end)
+
+
+def test_line_top_px_of_a_heading_after_unicode():
+    view, _ = make_view("Ünïcödé 中文\n# Kapitel\nbody")
+    render_root(view)
+    assert view.line_top_px(view.sections[0].byte) > 0
+
+
+def test_cue_split_across_lines_gets_no_chip():
+    # Cue labels are NBSP-joined so they normally can't wrap; if Pango does break
+    # one (char wrapping), no misplaced chip is drawn for it.
+    view, _ = make_view("[" + " ".join(["W" * 10] * 3) + "]")
+    layout = view._layout_for(135)
+    layout.set_wrap(Pango.WrapMode.WORD_CHAR)
+    assert layout.get_line_count() > 1
+    view._chips = None
+    assert view._chip_rects(layout) == []
+
+
+def test_cjk_cue_chip_covers_its_label():
+    view, _ = make_view("大家好 [微笑] 谢谢")
+    root = render_root(view)
+    (chip,) = nodes_of(root, Gsk.RoundedClipNode)
+    b = chip.get_bounds()
+    assert b.size.width > 0 and b.size.height > 0
+    runs = [t.get_bounds() for t in nodes_of(root, Gsk.TextNode)]
+    assert any(b.contains_rect(r) for r in runs)
+
+
+def test_chip_cache_is_rebuilt_for_a_new_width():
+    view, _ = make_view("Hello [pause] world " * 20)
+    view.render(Gtk.Snapshot(), W, H)
+    wide = list(view._chips)
+    view.render(Gtk.Snapshot(), W // 2, H)
+    assert view._chips != wide and len(view._chips) == len(wide)

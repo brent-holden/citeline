@@ -157,3 +157,151 @@ def test_zip_download(models_tmp, monkeypatch):
     Download.start(JAPANESE_VOSK, None, done.append)
     assert pump_until(lambda: done, timeout_ms=10000)
     assert done == [None] and is_installed(JAPANESE_VOSK)
+
+
+# --- audit: archive safety, failures, concurrent downloads -----------------------------------
+
+import dataclasses  # noqa: E402
+
+# A Kaldi-style spec (keep patterns) packed as .tar.bz2, to exercise the tar path's guards.
+KALDI_TAR = dataclasses.replace(JAPANESE_VOSK, archive=JAPANESE_VOSK.id + ".tar.bz2")
+
+
+def tar_of(members):
+    """members: [(name, type, data_or_linkname)]"""
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:bz2") as tar:
+        for name, kind, payload in members:
+            info = tarfile.TarInfo(name)
+            info.type = kind
+            if kind == tarfile.REGTYPE:
+                data = payload.encode()
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+            else:
+                info.linkname = payload
+                tar.addfile(info)
+    buf.seek(0)
+    return buf
+
+
+def kaldi_members(top=KALDI_TAR.id):
+    return [(f"{top}/{name}", tarfile.REGTYPE, "ok") for name in KALDI_TAR.required]
+
+
+def no_partials():
+    return not os.path.isdir(models_dir()) or not [
+        n for n in os.listdir(models_dir()) if n.startswith(".partial-")]
+
+
+def test_tar_traversal_member_is_refused(models_tmp):
+    evil = (f"{KALDI_TAR.id}/am/../../../evil", tarfile.REGTYPE, "pwned")
+    with pytest.raises(OSError, match="unsafe"):
+        install_from_archive(KALDI_TAR, tar_of(kaldi_members() + [evil]))
+    assert not is_installed(KALDI_TAR)
+    assert not (models_tmp / "evil").exists() and not os.path.exists(os.path.join(models_dir(), "..", "evil"))
+    assert no_partials()
+
+
+def test_tar_links_are_never_extracted(tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    members = [
+        # a symlinked directory, then a file "inside" it: must not land in outside/
+        (f"{KALDI_TAR.id}/am", tarfile.SYMTYPE, str(outside)),
+        (f"{KALDI_TAR.id}/graph/HCLr.fst", tarfile.SYMTYPE, "/etc/passwd"),
+        (f"{KALDI_TAR.id}/graph/words.txt", tarfile.LNKTYPE, "/etc/passwd"),
+        (f"{KALDI_TAR.id}/am/final.int8.onnx", tarfile.REGTYPE, "ok"),
+    ]
+    with pytest.raises(OSError, match="missing"):   # the links are skipped, not followed
+        install_from_archive(KALDI_TAR, tar_of(members))
+    assert os.listdir(outside) == []
+    assert no_partials()
+
+
+def test_absolute_member_paths_stay_inside(tmp_path):
+    # "/am/final.int8.onnx" loses its leading "/" and is treated as relative
+    members = [(f"/{KALDI_TAR.id}/{name}", tarfile.REGTYPE, "ok") for name in KALDI_TAR.required]
+    install_from_archive(KALDI_TAR, tar_of(members))
+    assert is_installed(KALDI_TAR)
+
+
+def test_zip_absolute_and_backslash_traversal_refused():
+    with pytest.raises(OSError, match="unsafe"):
+        install_from_archive(JAPANESE_VOSK, fake_zip(JAPANESE_VOSK, extra=("am\\..\\..\\..\\evil",)))
+    assert not is_installed(JAPANESE_VOSK) and no_partials()
+
+
+def test_corrupt_archive_leaves_nothing_behind():
+    with pytest.raises(Exception):
+        install_from_archive(ENGLISH_20M, io.BytesIO(b"this is not bzip2 at all"))
+    assert not is_installed(ENGLISH_20M) and no_partials()
+
+
+def test_reinstall_replaces_the_old_model():
+    install_from_archive(ENGLISH_20M, fake_archive(ENGLISH_20M))
+    stale = os.path.join(model_path(ENGLISH_20M), "stale.bin")
+    open(stale, "w").close()
+    install_from_archive(ENGLISH_20M, fake_archive(ENGLISH_20M))
+    assert is_installed(ENGLISH_20M) and not os.path.exists(stale)
+
+
+def test_failed_reinstall_keeps_the_working_model():
+    install_from_archive(ENGLISH_20M, fake_archive(ENGLISH_20M))
+    with pytest.raises(OSError):
+        install_from_archive(ENGLISH_20M, fake_archive(ENGLISH_20M, skip=(ENGLISH_20M.files["encoder"],)))
+    assert is_installed(ENGLISH_20M)
+
+
+def serve(models_tmp, monkeypatch, spec, data):
+    served = models_tmp / "served"
+    served.mkdir(exist_ok=True)
+    (served / spec.archive).write_bytes(data)
+    monkeypatch.setattr(model, "RELEASES", served.as_uri() + "/")
+
+
+def test_download_progress_rises_to_one(models_tmp, monkeypatch):
+    serve(models_tmp, monkeypatch, ENGLISH_20M, fake_archive(ENGLISH_20M).getvalue())
+    progress, done = [], []
+    Download.start(ENGLISH_20M, progress.append, done.append)
+    assert pump_until(lambda: done, timeout_ms=10000)
+    assert progress and progress == sorted(progress) and progress[-1] == pytest.approx(1.0)
+
+
+def test_second_caller_joins_the_running_download(models_tmp, monkeypatch):
+    serve(models_tmp, monkeypatch, ENGLISH_20M, fake_archive(ENGLISH_20M).getvalue())
+    first, second = [], []
+    job = Download.start(ENGLISH_20M, None, first.append)
+    assert Download.start(ENGLISH_20M, None, second.append) is job
+    assert pump_until(lambda: first and second, timeout_ms=10000)
+    assert first == second == [None]
+    assert not Download.running(ENGLISH_20M)
+
+
+def test_corrupt_download_is_reported_and_retryable(models_tmp, monkeypatch):
+    serve(models_tmp, monkeypatch, ENGLISH_20M, b"<html>rate limited</html>")
+    done = []
+    Download.start(ENGLISH_20M, None, done.append)
+    assert pump_until(lambda: done, timeout_ms=10000)
+    assert done[0] and not is_installed(ENGLISH_20M) and no_partials()
+    assert not Download.running(ENGLISH_20M)
+    # a later attempt starts afresh
+    serve(models_tmp, monkeypatch, ENGLISH_20M, fake_archive(ENGLISH_20M).getvalue())
+    done.clear()
+    Download.start(ENGLISH_20M, None, done.append)
+    assert pump_until(lambda: done, timeout_ms=10000)
+    assert done == [None] and is_installed(ENGLISH_20M)
+
+
+def test_download_error_without_a_message_names_the_exception(monkeypatch):
+    class Silent(Exception):
+        pass
+
+    def boom(*a, **kw):
+        raise Silent()
+
+    monkeypatch.setattr(model.urllib.request, "urlopen", boom)
+    done = []
+    Download.start(ENGLISH_20M, None, done.append)
+    assert pump_until(lambda: done, timeout_ms=10000)
+    assert done == ["Silent"]

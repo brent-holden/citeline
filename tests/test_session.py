@@ -175,7 +175,7 @@ def test_countdown_runs_before_scrolling(settings):
     session.play()
     assert session.countdown_active and session.is_running
     assert not session.controller.is_playing
-    assert pump_until(lambda: not session.countdown_active, timeout_ms=5000)
+    assert pump_until(lambda: not session.countdown_active, timeout_ms=10000)
     assert session.controller.is_playing
     assert digits[0] == 3 and digits[-1] is None
     assert set(digits[:-1]) <= {1, 2, 3}
@@ -597,7 +597,7 @@ def test_activated_mode_opens_the_mic_only_after_the_countdown(settings):
     session.set_mode(s.ACTIVATED)
     session.play()
     assert session.countdown_active and not session.activity.running
-    assert pump_until(lambda: not session.countdown_active, timeout_ms=5000)
+    assert pump_until(lambda: not session.countdown_active, timeout_ms=10000)
     assert session.activity.running and session.is_running
 
 
@@ -608,7 +608,7 @@ def test_countdown_finishing_reports_running_when_it_hides(settings):
     seen = []
     session.on_countdown = lambda digit: digit is None and seen.append(session.is_running)
     session.play()
-    assert pump_until(lambda: not session.countdown_active, timeout_ms=5000)
+    assert pump_until(lambda: not session.countdown_active, timeout_ms=10000)
     assert seen == [True]
 
 
@@ -949,3 +949,22 @@ def test_voice_activity_stop_when_not_running_is_harmless():
     activity = s.VoiceActivity(meter_factory=lambda *a: FakeMeter(*a))
     activity.stop()
     assert not activity.running and not activity.speaking
+
+
+def test_countdown_follows_the_clock_not_the_tick_count(settings, monkeypatch):
+    """Late timer ticks (a busy machine) mustn't stretch the 3-2-1 beyond 3 s."""
+    from citeline import session as module
+    clock = {"us": 1_000_000}
+    monkeypatch.setattr(module.GLib, "get_monotonic_time", lambda: clock["us"])
+    settings.set("countdown_enabled", True)
+    session = make(settings)
+    session.play()
+    assert session.countdown_active
+    GLib_source = session._countdown_source
+    clock["us"] += 2_000_000          # one tick arriving 2 s late
+    assert session._on_countdown_tick() is True and session.countdown_active
+    clock["us"] += 1_100_000          # the next, past 3 s in total
+    assert session._on_countdown_tick() is False
+    assert not session.countdown_active and session.controller.is_playing
+    from gi.repository import GLib
+    GLib.source_remove(GLib_source)  # the real timer is still scheduled

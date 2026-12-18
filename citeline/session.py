@@ -349,13 +349,19 @@ class PromptSession:
     def _begin_countdown(self) -> None:
         self._countdown = Countdown(3.0)
         self._countdown.start()
+        self._countdown_last_us = GLib.get_monotonic_time()
         self.countdown_active = True
         if self.on_countdown:
             self.on_countdown(3)
         self._countdown_source = GLib.timeout_add(COUNTDOWN_INTERVAL_MS, self._on_countdown_tick)
 
     def _on_countdown_tick(self) -> bool:
-        remaining = self._countdown.tick(COUNTDOWN_INTERVAL_MS / 1000.0)
+        # Advance by the real time since the last tick, not the nominal interval:
+        # on a busy machine timers fire late, and 3-2-1 should still take 3 s.
+        now = GLib.get_monotonic_time()
+        elapsed = max(0, now - self._countdown_last_us) / 1_000_000
+        self._countdown_last_us = now
+        remaining = self._countdown.tick(elapsed)
         if remaining is None:
             self._countdown_source = None
             self.countdown_active = False

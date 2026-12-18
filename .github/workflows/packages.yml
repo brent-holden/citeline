@@ -14,8 +14,10 @@ jobs:
         run: |
           dnf install -y --setopt=install_weak_deps=False \
             rpm-build python3-devel python3-gobject gobject-introspection gtk4 libadwaita \
-            python3-pytest dbus-daemon git desktop-file-utils libappstream-glib
+            python3-pytest dbus-daemon git desktop-file-utils libappstream-glib dnf-plugins-core
       - uses: actions/checkout@v7
+      - name: Install the spec's BuildRequires
+        run: dnf builddep -y --setopt=install_weak_deps=False packaging/teleprompter.spec
       - name: Build RPM (%check runs the test suite)
         run: bash packaging/build-rpm.sh
       - uses: actions/upload-artifact@v7

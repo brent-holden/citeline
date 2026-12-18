@@ -2,8 +2,8 @@
 
 import pytest
 
-from teleprompter import markup as m
-from teleprompter.speech.matcher import Matcher
+from citeline import markup as m
+from citeline.speech.matcher import Matcher
 
 
 def shown(source):

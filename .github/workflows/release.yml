@@ -28,6 +28,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            --title "Teleprompter $GITHUB_REF_NAME" \
+            --title "Citeline $GITHUB_REF_NAME" \
             --generate-notes \
             dist/*.rpm dist/*.deb dist/*.flatpak

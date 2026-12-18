@@ -10,10 +10,10 @@ if not have_display():
 from gi.repository import GLib, Gtk  # noqa: E402
 
 from tests.loop import press, pump_for, pump_until  # noqa: E402
-from teleprompter.dropdown import HIDDEN, SHOWN, DropdownWindow  # noqa: E402
-from teleprompter.overlay import SLIDE_MS  # noqa: E402
-from teleprompter.script import Script  # noqa: E402
-from teleprompter.settings import SettingsStore  # noqa: E402
+from citeline.dropdown import HIDDEN, SHOWN, DropdownWindow  # noqa: E402
+from citeline.overlay import SLIDE_MS  # noqa: E402
+from citeline.script import Script  # noqa: E402
+from citeline.settings import SettingsStore  # noqa: E402
 
 SCRIPT = Script("one two three four five six seven eight nine ten " * 20, "t.txt")
 
@@ -602,8 +602,8 @@ def test_drag_nudges_without_saving(dropdown, settings, monkeypatch):
 
 
 def test_voice_text_labels():
-    from teleprompter import voice_follow
-    from teleprompter.dropdown import voice_text
+    from citeline import voice_follow
+    from citeline.dropdown import voice_text
 
     class V:
         detail = "42%"
@@ -618,7 +618,7 @@ def test_voice_text_labels():
 
 
 def test_rgba_falls_back_to_white():
-    from teleprompter.dropdown import rgba
+    from citeline.dropdown import rgba
     assert rgba("#ff0000").red == 1.0
     white = rgba("not a colour")
     assert (white.red, white.green, white.blue) == (1.0, 1.0, 1.0)

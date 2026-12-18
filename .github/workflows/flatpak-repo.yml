@@ -1,16 +1,16 @@
 # Publishes the Flatpak repository on GitHub Pages
-# (https://brent-holden.github.io/teleprompter/) for each v* tag, or on
+# (https://brent-holden.github.io/citeline/) for each v* tag, or on
 # demand (Actions → Flatpak repo → Run workflow). Users install with
-#   flatpak install --user https://brent-holden.github.io/teleprompter/io.github.brent_holden.Teleprompter.flatpakref
+#   flatpak install --user https://brent-holden.github.io/citeline/io.github.brent_holden.Citeline.flatpakref
 # and get updates through `flatpak update` / GNOME Software.
 #
 # Needs: the FLATPAK_GPG_PRIVATE_KEY secret (ASCII-armoured, passphrase-less;
-# its public half is packaging/flatpak/teleprompter-repo.gpg), and Pages
+# its public half is packaging/flatpak/citeline-repo.gpg), and Pages
 # enabled with "GitHub Actions" as the source:
-#   gh api -X POST repos/brent-holden/teleprompter/pages -f build_type=workflow
+#   gh api -X POST repos/brent-holden/citeline/pages -f build_type=workflow
 # The github-pages environment only accepts the default branch at first; let
 # tag runs deploy too:
-#   gh api -X POST repos/brent-holden/teleprompter/environments/github-pages/deployment-branch-policies -f name='v*' -f type=tag
+#   gh api -X POST repos/brent-holden/citeline/environments/github-pages/deployment-branch-policies -f name='v*' -f type=tag
 # The repo is rebuilt from scratch each time — see
 # packaging/publish-flatpak-repo.sh.
 name: Flatpak repo

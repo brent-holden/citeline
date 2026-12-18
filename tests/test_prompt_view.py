@@ -7,9 +7,9 @@ if not have_display():
 
 from gi.repository import Gsk, Gtk  # noqa: E402
 
-from teleprompter.prompt_view import MARGIN_FRACTION, PAD_FRACTION, PromptView  # noqa: E402
-from teleprompter.script import Script  # noqa: E402
-from teleprompter.scroll_controller import ScrollController  # noqa: E402
+from citeline.prompt_view import MARGIN_FRACTION, PAD_FRACTION, PromptView  # noqa: E402
+from citeline.script import Script  # noqa: E402
+from citeline.scroll_controller import ScrollController  # noqa: E402
 
 W, H = 800, 600
 LONG_TEXT = "one two three four five six seven eight nine ten " * 30
@@ -241,7 +241,7 @@ def test_new_script_relayouts():
 
 from gi.repository import Pango  # noqa: E402
 
-from teleprompter import prompt_view as pv  # noqa: E402
+from citeline import prompt_view as pv  # noqa: E402
 
 
 def attr_ranges(view, attr_type):

@@ -1,6 +1,6 @@
 """Speech-to-script alignment (pure logic, no audio)."""
 
-from teleprompter.speech.matcher import Matcher, fuzzy_match, normalize, script_words
+from citeline.speech.matcher import Matcher, fuzzy_match, normalize, script_words
 
 SCRIPT = ("Good morning everyone, and thanks for joining. Today I want to walk you "
           "through how our team rebuilt the deployment pipeline, why we did it, and "
@@ -127,7 +127,7 @@ ZH_SCRIPT = "对我做了介绍，那么我想说的是呢，大家如果对我�
 
 
 def test_tokens_split_unspaced_scripts_into_characters():
-    from teleprompter.speech.matcher import tokens
+    from citeline.speech.matcher import tokens
     assert tokens("Hello, 世界!") == ["hello", "世", "界"]
     assert tokens("这是 ALWAYS 什么") == ["这", "是", "always", "什", "么"]
     assert tokens("Ｆｕｌｌ　ｗｉｄｔｈ") == ["full", "width"]   # full-width folded
@@ -193,7 +193,7 @@ def test_reacquire_needs_enough_information():
 
 
 def test_reacquire_only_looks_a_limited_distance_ahead():
-    from teleprompter.speech.matcher import REACQUIRE_AHEAD
+    from citeline.speech.matcher import REACQUIRE_AHEAD
     filler = " ".join(f"filler{i}" for i in range(REACQUIRE_AHEAD + 10))
     m = Matcher(f"opening words {filler} remarkable distant paragraph")
     grow(m, "opening words")

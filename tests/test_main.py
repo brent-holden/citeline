@@ -1,7 +1,7 @@
 """Entry-point tests: run the real launch paths in a subprocess (headless).
 
 A missing script file makes main() fail before any window opens, so these
-prove main() actually runs — `python3 -m teleprompter.main` once silently
+prove main() actually runs — `python3 -m citeline.main` once silently
 did nothing for lack of an `if __name__ == "__main__"` guard.
 """
 
@@ -11,7 +11,7 @@ import sys
 
 import pytest
 
-from teleprompter.main import CONTROL_FLAGS, parse_args
+from citeline.main import CONTROL_FLAGS, parse_args
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -23,14 +23,14 @@ def run(cmd):
 
 def test_module_entry_point_runs_main(tmp_path):
     missing = str(tmp_path / "nope.txt")
-    result = run([sys.executable, "-m", "teleprompter.main", missing])
+    result = run([sys.executable, "-m", "citeline.main", missing])
     assert result.returncode == 1
     assert "nope.txt" in result.stderr
 
 
 def test_packaged_launcher_runs_main(tmp_path):
     missing = str(tmp_path / "nope.txt")
-    result = run(["sh", os.path.join(REPO, "packaging", "teleprompter.sh"), missing])
+    result = run(["sh", os.path.join(REPO, "packaging", "citeline.sh"), missing])
     assert result.returncode == 1
     assert "nope.txt" in result.stderr
 
@@ -50,7 +50,7 @@ def test_control_flags_map_to_actions(flag, action):
 
 
 def test_every_control_flag_is_an_application_action():
-    from teleprompter.application import ACTIONS  # noqa: PLC0415
+    from citeline.application import ACTIONS  # noqa: PLC0415
 
     assert sorted(action for action, _help in CONTROL_FLAGS.values()) == sorted(ACTIONS)
 
@@ -70,7 +70,7 @@ def test_conflicting_arguments_are_rejected(argv):
 
 
 def test_help_lists_control_flags():
-    result = run([sys.executable, "-m", "teleprompter.main", "--help"])
+    result = run([sys.executable, "-m", "citeline.main", "--help"])
     assert result.returncode == 0
     for flag in CONTROL_FLAGS:
         assert flag in result.stdout
@@ -109,17 +109,17 @@ class FakeApplication:
 
 @pytest.fixture
 def fake_app(monkeypatch):
-    from teleprompter import application, overlay
+    from citeline import application, overlay
     FakeApplication.instances = []
     FakeApplication.remote = False
     monkeypatch.setattr(application, "Application", FakeApplication)
     monkeypatch.setattr(overlay, "want_x11_backend", lambda: False)
-    monkeypatch.delenv("TELEPROMPTER_DEMO", raising=False)
+    monkeypatch.delenv("CITELINE_DEMO", raising=False)
     return FakeApplication
 
 
 def test_main_loads_the_script_argument(tmp_path, fake_app):
-    from teleprompter.main import main
+    from citeline.main import main
     f = tmp_path / "talk.md"
     f.write_text("Hello there\n", encoding="utf-8")
     assert main([str(f)]) == 0
@@ -129,7 +129,7 @@ def test_main_loads_the_script_argument(tmp_path, fake_app):
 
 
 def test_main_rejects_a_bad_document_without_a_traceback(tmp_path, fake_app, capsys):
-    from teleprompter.main import main
+    from citeline.main import main
     import zipfile
     bad = tmp_path / "deep.docx"
     inner = "<w:sdt>" * 5000 + "</w:sdt>" * 5000
@@ -144,7 +144,7 @@ def test_main_rejects_a_bad_document_without_a_traceback(tmp_path, fake_app, cap
 
 
 def test_main_rejects_non_utf8_text(tmp_path, fake_app, capsys):
-    from teleprompter.main import main
+    from citeline.main import main
     f = tmp_path / "latin1.txt"
     f.write_bytes(b"caf\xe9\n")
     assert main([str(f)]) == 1
@@ -152,14 +152,14 @@ def test_main_rejects_non_utf8_text(tmp_path, fake_app, capsys):
 
 
 def test_main_demo_script(fake_app, monkeypatch):
-    from teleprompter.main import DEMO_TEXT, main
-    monkeypatch.setenv("TELEPROMPTER_DEMO", "1")
+    from citeline.main import DEMO_TEXT, main
+    monkeypatch.setenv("CITELINE_DEMO", "1")
     assert main([]) == 0
     assert fake_app.instances[0].script.text == DEMO_TEXT
 
 
 def test_control_flag_reaches_a_running_instance(fake_app):
-    from teleprompter.main import main
+    from citeline.main import main
     fake_app.remote = True
     assert main(["--play-pause"]) == 0
     (app,) = fake_app.instances
@@ -168,7 +168,7 @@ def test_control_flag_reaches_a_running_instance(fake_app):
 
 
 def test_control_flag_with_nothing_running_starts_the_app(fake_app):
-    from teleprompter.main import main
+    from citeline.main import main
     assert main(["--faster"]) == 0
     (app,) = fake_app.instances
     assert app.activated == [] and app.ran == []
@@ -176,7 +176,7 @@ def test_control_flag_with_nothing_running_starts_the_app(fake_app):
 
 def test_send_action_without_a_session_bus(capsys):
     from gi.repository import GLib
-    from teleprompter.main import send_action
+    from citeline.main import send_action
 
     class NoBus(FakeApplication):
         def register(self, _cancellable):
@@ -191,9 +191,9 @@ def test_send_action_without_a_session_bus(capsys):
 @pytest.mark.parametrize("mode, x11, expected", [
     ("dropdown", True, "x11"), ("dropdown", False, None), ("window", True, None)])
 def test_main_picks_the_backend_before_gtk(fake_app, monkeypatch, mode, x11, expected):
-    from teleprompter import overlay
-    from teleprompter.main import main
-    from teleprompter.settings import SettingsStore
+    from citeline import overlay
+    from citeline.main import main
+    from citeline.settings import SettingsStore
     s = SettingsStore()
     s.set("display_mode", mode)
     s.save()
@@ -209,4 +209,4 @@ def test_bad_command_lines_exit_2(argv, capsys):
     with pytest.raises(SystemExit) as exc:
         parse_args(argv)
     assert exc.value.code == 2
-    assert "usage: teleprompter" in capsys.readouterr().err
+    assert "usage: citeline" in capsys.readouterr().err

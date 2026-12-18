@@ -7,8 +7,8 @@ import zipfile
 
 import pytest
 
-from teleprompter.speech import model
-from teleprompter.speech.model import (
+from citeline.speech import model
+from citeline.speech.model import (
     CATALOGUE, CHINESE_ENGLISH, CHINESE_SMALL, ENGLISH_20M, GERMAN_KROKO, JAPANESE_VOSK,
     LANGUAGES, MULTILINGUAL, SUPPORTED_LANGUAGES, Download, install_from_archive, is_installed,
     language_name, model_for, model_path, models_dir, models_for, remove,
@@ -18,7 +18,7 @@ from tests.loop import pump_until
 
 @pytest.fixture(autouse=True)
 def models_tmp(tmp_path, monkeypatch):
-    monkeypatch.setenv("TELEPROMPTER_MODELS_DIR", str(tmp_path / "models"))
+    monkeypatch.setenv("CITELINE_MODELS_DIR", str(tmp_path / "models"))
     return tmp_path
 
 

@@ -1,4 +1,4 @@
-from teleprompter.settings import SettingsStore
+from citeline.settings import SettingsStore
 
 
 def test_defaults(tmp_path):
@@ -76,7 +76,7 @@ def test_garbage_voice_follow_migrates_to_speed(tmp_path):
 
 import pytest  # noqa: E402
 
-from teleprompter import settings as settings_module  # noqa: E402
+from citeline import settings as settings_module  # noqa: E402
 
 
 def test_every_default_roundtrips(tmp_path):
@@ -142,7 +142,7 @@ def test_save_creates_the_directory(tmp_path):
 
 
 def test_default_path_follows_xdg_config_home(tmp_path):
-    assert SettingsStore().path == str(tmp_path / "config" / "teleprompter" / "settings.ini")
+    assert SettingsStore().path == str(tmp_path / "config" / "citeline" / "settings.ini")
 
 
 def test_old_key_is_dropped_even_when_scroll_mode_is_set(tmp_path):

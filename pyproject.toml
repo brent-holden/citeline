@@ -3,9 +3,9 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "teleprompter"
-version = "0.6.0"
-description = "Classic teleprompter for Fedora Linux, inspired by Textream"
+name = "citeline"
+version = "0.7.0"
+description = "Classic citeline for Fedora Linux, inspired by Textream"
 requires-python = ">=3.9"
 dependencies = []
 
@@ -13,10 +13,10 @@ dependencies = []
 dev = ["pytest"]
 
 [project.scripts]
-teleprompter = "teleprompter.main:main"
+citeline = "citeline.main:main"
 
 [tool.setuptools]
-packages = ["teleprompter"]
+packages = ["citeline"]
 
 [tool.pytest.ini_options]
 filterwarnings = [

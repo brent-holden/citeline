@@ -1,5 +1,5 @@
 import pytest
-from teleprompter.scroll_controller import ScrollController
+from citeline.scroll_controller import ScrollController
 
 
 def test_speed_mapping():
@@ -117,7 +117,7 @@ def test_speed_change_mid_scroll_changes_the_rate():
 
 
 def test_approach_eases_toward_the_target():
-    from teleprompter.scroll_controller import approach
+    from citeline.scroll_controller import approach
     assert approach(0, 100, 0) == 0
     assert approach(0, 100, -1) == 0                 # never backwards in time
     one = approach(0, 100, 0.1)

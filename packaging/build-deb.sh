@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Ubuntu package (dist/teleprompter_<version>-1_all.deb)
+# Builds the Ubuntu package (dist/citeline_<version>-1_all.deb)
 # inside a clean Ubuntu container, so it links against Ubuntu's libraries.
 #
 #   packaging/build-deb.sh                build for Ubuntu 26.04 LTS
@@ -40,13 +40,13 @@ echo "==> Unit tests (GTK tests under Xvfb, against Ubuntu GTK and libadwaita)"
 dbus-run-session -- xvfb-run -a python3 -m pytest -v  # session bus, like CI (app and CLI tests)
 
 echo "==> Package tree"
-APP=io.github.brent_holden.Teleprompter
+APP=io.github.brent_holden.Citeline
 P=/pkg
 mkdir -p "$P"
 mkdir -p "$P"/usr/lib/python3/dist-packages
-cp -a teleprompter "$P"/usr/lib/python3/dist-packages/
+cp -a citeline "$P"/usr/lib/python3/dist-packages/
 find "$P" -name __pycache__ -type d -exec rm -rf {} + 2>/dev/null || true
-install -Dm755 packaging/teleprompter.sh "$P"/usr/bin/teleprompter
+install -Dm755 packaging/citeline.sh "$P"/usr/bin/citeline
 install -Dm644 "data/$APP.desktop" "$P"/usr/share/applications/"$APP.desktop"
 install -Dm644 "data/$APP.metainfo.xml" "$P"/usr/share/metainfo/"$APP.metainfo.xml"
 install -Dm644 "data/$APP.svg" "$P"/usr/share/icons/hicolor/scalable/apps/"$APP.svg"
@@ -57,10 +57,10 @@ SIZE=$(du -sk "$P" | cut -f1)
 sed -e "s/@VERSION@/$DEBVER/" -e "s/@SIZE@/$SIZE/" \
     packaging/deb/control.in > "$P"/DEBIAN/control
 find "$P" -type f ! -path "*/DEBIAN/*" -exec chmod 0644 {} +
-chmod 0755 "$P"/usr/bin/teleprompter
+chmod 0755 "$P"/usr/bin/citeline
 
 echo "==> dpkg-deb"
 mkdir -p /out
-dpkg-deb --build --root-owner-group "$P" "/out/teleprompter_${DEBVER}_all.deb"
+dpkg-deb --build --root-owner-group "$P" "/out/citeline_${DEBVER}_all.deb"
 '
-ls -la "dist/teleprompter_${DEBVER}_all.deb"
+ls -la "dist/citeline_${DEBVER}_all.deb"

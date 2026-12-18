@@ -1,5 +1,5 @@
 import pytest
-from teleprompter.countdown import Countdown
+from citeline.countdown import Countdown
 
 
 def test_counts_down():

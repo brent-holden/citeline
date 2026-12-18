@@ -2,7 +2,7 @@
 
 import pytest
 
-from teleprompter.overlay import SLIDE_MS, drop_position, ease_out_cubic, slide_y, want_x11_backend
+from citeline.overlay import SLIDE_MS, drop_position, ease_out_cubic, slide_y, want_x11_backend
 
 
 def test_centered_under_top_bar_at_2x_scale():

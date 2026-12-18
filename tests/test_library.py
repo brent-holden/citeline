@@ -3,11 +3,11 @@
 import json
 import os
 
-from teleprompter import library
+from citeline import library
 
 
 def test_data_dir_follows_xdg(tmp_path):
-    assert library.data_dir() == str(tmp_path / "data" / "teleprompter")
+    assert library.data_dir() == str(tmp_path / "data" / "citeline")
 
 
 def test_draft_roundtrip():

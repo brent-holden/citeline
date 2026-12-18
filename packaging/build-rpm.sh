@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the binary RPM for Fedora (dist/teleprompter-<version>-1.fcXX.noarch.rpm).
+# Builds the binary RPM for Fedora (dist/citeline-<version>-1.fcXX.noarch.rpm).
 #
 #   packaging/build-rpm.sh   build with rpmbuild on this machine
 #
@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-NAME=teleprompter
+NAME=citeline
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)
 TOP="$PWD/dist/rpmbuild"
 OUT="$PWD/dist"

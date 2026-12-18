@@ -12,8 +12,8 @@ try:
 except (ImportError, ValueError):
     pytest.skip("GStreamer typelib not installed", allow_module_level=True)
 
-from teleprompter.speech.listener import Listener, capture_available  # noqa: E402
-from teleprompter.speech.model import ENGLISH_20M  # noqa: E402
+from citeline.speech.listener import Listener, capture_available  # noqa: E402
+from citeline.speech.model import ENGLISH_20M  # noqa: E402
 from tests.loop import pump_for, pump_until  # noqa: E402
 
 Gst.init(None)

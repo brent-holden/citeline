@@ -1,9 +1,9 @@
-# Submitting Teleprompter to Flathub
+# Submitting Citeline to Flathub
 
-Teleprompter already ships from its own Flatpak repository on GitHub Pages
+Citeline already ships from its own Flatpak repository on GitHub Pages
 (see the README and `.github/workflows/flatpak-repo.yml`). This is how to get
 it onto Flathub as well. The submission manifest is
-[`packaging/flathub/io.github.brent_holden.Teleprompter.yml`](../packaging/flathub/io.github.brent_holden.Teleprompter.yml).
+[`packaging/flathub/io.github.brent_holden.Citeline.yml`](../packaging/flathub/io.github.brent_holden.Citeline.yml).
 
 ## Before submitting
 
@@ -20,24 +20,24 @@ it onto Flathub as well. The submission manifest is
 1. **Make the GitHub repository public.** Flathub fetches the source over
    https, and both the linter and the store check that the homepage and the
    screenshot URLs in the metainfo resolve (they point at
-   `raw.githubusercontent.com/brent-holden/teleprompter/main/data/screenshots/`,
+   `raw.githubusercontent.com/brent-holden/citeline/main/data/screenshots/`,
    so the screenshots must also be on `main`).
 2. **Tag a release** that contains the current metainfo (screenshots,
    `<developer>`, release notes):
 
    ```bash
-   git tag v0.5.1 && git push origin v0.5.1
+   git tag v0.7.0 && git push origin v0.7.0
    ```
 
 3. **Pin the manifest to it.** In the Flathub manifest set `tag:` to the tag
    and `commit:` to the commit it points to:
 
    ```bash
-   git rev-parse 'v0.5.1^{commit}'
+   git rev-parse 'v0.7.0^{commit}'
    ```
 
    Do this for every later release too (on Flathub that becomes a PR to
-   `flathub/io.github.brent_holden.Teleprompter` changing the same two
+   `flathub/io.github.brent_holden.Citeline` changing the same two
    lines). If the sherpa-onnx wheels or other modules changed in
    `packaging/flatpak/…yml`, copy those changes over — the two manifests are
    identical apart from the app's `sources`.
@@ -46,7 +46,7 @@ it onto Flathub as well. The submission manifest is
 
    ```bash
    flatpak install --user -y flathub org.flatpak.Builder
-   M=packaging/flathub/io.github.brent_holden.Teleprompter.yml
+   M=packaging/flathub/io.github.brent_holden.Citeline.yml
    flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest $M
    flatpak run org.flatpak.Builder --user --force-clean --install-deps-from=flathub \
        --repo=/tmp/fh-repo /tmp/fh-build $M
@@ -67,7 +67,7 @@ it onto Flathub as well. The submission manifest is
    ```bash
    git clone --branch=new-pr git@github.com:brent-holden/flathub.git
    cd flathub
-   git checkout -b io.github.brent_holden.Teleprompter
+   git checkout -b io.github.brent_holden.Citeline
    ```
 
 3. Add the manifest at the top level of the repository, under its app-ID
@@ -75,22 +75,22 @@ it onto Flathub as well. The submission manifest is
    from the tagged source):
 
    ```bash
-   cp ../teleprompter/packaging/flathub/io.github.brent_holden.Teleprompter.yml .
+   cp ../citeline/packaging/flathub/io.github.brent_holden.Citeline.yml .
    # Optional: drop the "Flathub submission manifest … Keep the two in sync"
    # header comment, which only makes sense in this repository.
-   git add io.github.brent_holden.Teleprompter.yml
-   git commit -m "Add io.github.brent_holden.Teleprompter"
-   git push -u origin io.github.brent_holden.Teleprompter
+   git add io.github.brent_holden.Citeline.yml
+   git commit -m "Add io.github.brent_holden.Citeline"
+   git push -u origin io.github.brent_holden.Citeline
    ```
 
 4. Open a pull request against **`flathub/flathub`, base branch `new-pr`**,
    titled:
 
-   > Add io.github.brent_holden.Teleprompter
+   > Add io.github.brent_holden.Citeline
 
    Fill in the PR template's checklist, and explain the permissions (below)
    in the description. A comment of `bot, build` starts a test build.
-5. After approval Flathub creates `flathub/io.github.brent_holden.Teleprompter`
+5. After approval Flathub creates `flathub/io.github.brent_holden.Citeline`
    and invites you to it (2FA required). Log in to flathub.org with the
    `brent-holden` GitHub account to verify the `io.github.brent_holden` app ID.
 
@@ -103,7 +103,7 @@ the reasons in the PR description:
 | Permission / finding | Why |
 |---|---|
 | `--socket=x11` alongside `--socket=wayland` (linter warning `finish-args-contains-both-x11-and-wayland`) | The drop-down prompter must place itself at the top centre of the screen and stay above other windows. GNOME's Wayland doesn't allow either, so on GNOME the app deliberately runs through XWayland (it sets `GDK_BACKEND=x11` itself when the drop-down is in use). `--socket=fallback-x11` wouldn't help: it hides X11 exactly when Wayland is available. The in-window mode runs natively on Wayland. |
-| `--talk-name=org.kde.StatusNotifierWatcher`, `--own-name=org.kde.*` | Tray icon via the StatusNotifierItem protocol: the item owns `org.kde.StatusNotifierItem-<pid>-1` (pid varies, hence the wildcard) and registers with the watcher. If reviewers want no wildcard, the tray code could register by object path with its unique bus name instead (`teleprompter/tray.py`). |
+| `--talk-name=org.kde.StatusNotifierWatcher`, `--own-name=org.kde.*` | Tray icon via the StatusNotifierItem protocol: the item owns `org.kde.StatusNotifierItem-<pid>-1` (pid varies, hence the wildcard) and registers with the watcher. If reviewers want no wildcard, the tray code could register by object path with its unique bus name instead (`citeline/tray.py`). |
 | `--socket=pulseaudio` | Voice follow listens to the microphone; there is no microphone portal. |
 | `--share=network` | Voice follow downloads the speech model for the chosen language on request (from the sherpa-onnx GitHub releases). Models are 20–480 MB and under different licences, so they are not bundled. |
 | `--device=dri` | GPU rendering of the 60 fps scroll. |

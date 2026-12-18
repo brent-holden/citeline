@@ -1,24 +1,24 @@
 # COPR repository
 
-The COPR project `brent-holden/teleprompter` ships two packages so that
+The COPR project `brent-holden/citeline` ships two packages so that
 
 ```bash
-sudo dnf copr enable brent-holden/teleprompter
-sudo dnf install teleprompter
+sudo dnf copr enable brent-holden/citeline
+sudo dnf install citeline
 ```
 
 gives working voice follow without pip:
 
 | Package               | Spec                                     | Arch      | What it is |
 |-----------------------|------------------------------------------|-----------|------------|
-| `teleprompter`        | `packaging/teleprompter.spec`            | noarch    | The app; `Recommends: python3-sherpa-onnx` |
+| `citeline`        | `packaging/citeline.spec`            | noarch    | The app; `Recommends: python3-sherpa-onnx` |
 | `python3-sherpa-onnx` | `packaging/copr/python3-sherpa-onnx.spec`| x86_64    | The official PyPI wheels `sherpa-onnx` + `sherpa-onnx-core` 2.0.4 (ONNX Runtime bundled), unpacked into the system `site-packages` |
 
 `python3-sherpa-onnx` carries the cp314 wheel (Fedora 43/44, Python 3.14)
 and the cp315 wheel (Fedora 45, Python 3.15); `%install` picks the one that
 matches the chroot's Python, and fails clearly on any other Python version.
 It is x86_64 only (the only manylinux wheel published); on other
-architectures `teleprompter` still installs, just without voice follow
+architectures `citeline` still installs, just without voice follow
 (the Recommends doesn't resolve).
 
 Both SRPMs are built from a git checkout by `.copr/Makefile` (COPR's
@@ -27,7 +27,7 @@ run the same thing locally:
 
 ```bash
 packaging/build-copr-srpms.sh            # both, into dist/srpm/
-make -f .copr/Makefile srpm outdir=/tmp/srpm spec=packaging/teleprompter.spec
+make -f .copr/Makefile srpm outdir=/tmp/srpm spec=packaging/citeline.spec
 ```
 
 ## One-time setup (project owner)
@@ -41,10 +41,10 @@ make -f .copr/Makefile srpm outdir=/tmp/srpm spec=packaging/teleprompter.spec
 3. **Create the project**:
 
    ```bash
-   copr-cli create teleprompter \
+   copr-cli create citeline \
      --chroot fedora-43-x86_64 --chroot fedora-44-x86_64 --chroot fedora-45-x86_64 \
-     --description "Teleprompter: scroll a script at your reading speed, or follow your voice. Includes python3-sherpa-onnx (offline speech recognition) for voice follow." \
-     --instructions "sudo dnf copr enable brent-holden/teleprompter && sudo dnf install teleprompter"
+     --description "Citeline: scroll a script at your reading speed, or follow your voice. Includes python3-sherpa-onnx (offline speech recognition) for voice follow." \
+     --instructions "sudo dnf copr enable brent-holden/citeline && sudo dnf install citeline"
    ```
 
    Add `fedora-rawhide-x86_64` too if you like; it builds as long as rawhide's
@@ -53,10 +53,10 @@ make -f .copr/Makefile srpm outdir=/tmp/srpm spec=packaging/teleprompter.spec
 4. **Register the two packages** (SCM source, make srpm method):
 
    ```bash
-   for spec in packaging/copr/python3-sherpa-onnx.spec packaging/teleprompter.spec; do
-     copr-cli add-package-scm teleprompter \
+   for spec in packaging/copr/python3-sherpa-onnx.spec packaging/citeline.spec; do
+     copr-cli add-package-scm citeline \
        --name "$(basename "$spec" .spec)" \
-       --clone-url https://github.com/brent-holden/teleprompter.git \
+       --clone-url https://github.com/brent-holden/citeline.git \
        --commit main --method make_srpm --spec "$spec"
    done
    ```
@@ -64,22 +64,22 @@ make -f .copr/Makefile srpm outdir=/tmp/srpm spec=packaging/teleprompter.spec
 5. **First builds** (sherpa-onnx first so the Recommends resolves right away):
 
    ```bash
-   copr-cli build-package teleprompter --name python3-sherpa-onnx
-   copr-cli build-package teleprompter --name teleprompter
+   copr-cli build-package citeline --name python3-sherpa-onnx
+   copr-cli build-package citeline --name citeline
    ```
 
    Alternatively, build from local SRPMs without the SCM packages:
 
    ```bash
    packaging/build-copr-srpms.sh
-   copr-cli build teleprompter dist/srpm/python3-sherpa-onnx-*.src.rpm
-   copr-cli build teleprompter dist/srpm/teleprompter-*.src.rpm
+   copr-cli build citeline dist/srpm/python3-sherpa-onnx-*.src.rpm
+   copr-cli build citeline dist/srpm/citeline-*.src.rpm
    ```
 
 6. **Automatic builds on release tags**: add the repository secret
    `COPR_CONFIG` (GitHub → Settings → Secrets and variables → Actions) with
    the full contents of `~/.config/copr`. `.github/workflows/copr.yml` then
-   runs on every `v*` tag: it builds `teleprompter` from the tag and
+   runs on every `v*` tag: it builds `citeline` from the tag and
    rebuilds `python3-sherpa-onnx` when `packaging/copr/` changed since the
    previous tag (or when run manually with *Also rebuild python3-sherpa-onnx*).
    Without the secret the workflow skips with a notice. Remember to update

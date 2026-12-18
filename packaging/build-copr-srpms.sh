@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Builds the source RPMs for the COPR project brent-holden/teleprompter.
+# Builds the source RPMs for the COPR project brent-holden/citeline.
 #
 #   packaging/build-copr-srpms.sh [OUTDIR] [PACKAGE...]
 #
-# PACKAGE is teleprompter and/or python3-sherpa-onnx (default: both).
+# PACKAGE is citeline and/or python3-sherpa-onnx (default: both).
 # OUTDIR defaults to dist/srpm. COPR's "make srpm" method calls this through
 # .copr/Makefile, once per package; you can also upload the results with
-# `copr-cli build brent-holden/teleprompter OUTDIR/*.src.rpm` (docs/copr.md).
+# `copr-cli build brent-holden/citeline OUTDIR/*.src.rpm` (docs/copr.md).
 #
 # Needs rpm-build (rpmbuild) and curl; the sherpa-onnx wheels are downloaded
 # from PyPI and their sha256 checked by the spec's %prep.
@@ -16,7 +16,7 @@ cd "$(dirname "$0")/.."
 OUT=$(realpath -m "${1:-dist/srpm}")
 shift || true
 PACKAGES=("$@")
-[ ${#PACKAGES[@]} -gt 0 ] || PACKAGES=(teleprompter python3-sherpa-onnx)
+[ ${#PACKAGES[@]} -gt 0 ] || PACKAGES=(citeline python3-sherpa-onnx)
 
 TOP=$(mktemp -d)
 trap 'rm -rf "$TOP"' EXIT
@@ -29,15 +29,15 @@ srpm() {
 
 for pkg in "${PACKAGES[@]}"; do
     case "$pkg" in
-    teleprompter)
+    citeline)
         version=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)
-        echo "==> teleprompter $version"
+        echo "==> citeline $version"
         tar --exclude=./dist --exclude=./.git --exclude=./.pytest_cache \
             --exclude=./.claude --exclude=__pycache__ --exclude="*.pyc" \
             --exclude="*.egg-info" \
-            --transform "s,^\.,teleprompter-$version," \
-            -czf "$TOP/SOURCES/teleprompter-$version.tar.gz" .
-        srpm packaging/teleprompter.spec
+            --transform "s,^\.,citeline-$version," \
+            -czf "$TOP/SOURCES/citeline-$version.tar.gz" .
+        srpm packaging/citeline.spec
         ;;
     python3-sherpa-onnx)
         spec=packaging/copr/python3-sherpa-onnx.spec
@@ -50,7 +50,7 @@ for pkg in "${PACKAGES[@]}"; do
         srpm "$spec"
         ;;
     *)
-        echo "unknown package: $pkg (teleprompter or python3-sherpa-onnx)" >&2
+        echo "unknown package: $pkg (citeline or python3-sherpa-onnx)" >&2
         exit 1
         ;;
     esac

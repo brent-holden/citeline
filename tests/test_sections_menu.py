@@ -7,7 +7,7 @@ from tests.display_check import have_display  # noqa: E402
 if not have_display():
     pytest.skip("no display", allow_module_level=True)
 
-from teleprompter.sections_menu import INDENT_PX, SectionsButton  # noqa: E402
+from citeline.sections_menu import INDENT_PX, SectionsButton  # noqa: E402
 
 
 class Section:

@@ -2,10 +2,10 @@
 
 import pytest
 
-from teleprompter import session as s
-from teleprompter.script import Script
-from teleprompter.scroll_controller import ScrollController
-from teleprompter.settings import SettingsStore
+from citeline import session as s
+from citeline.script import Script
+from citeline.scroll_controller import ScrollController
+from citeline.settings import SettingsStore
 from tests.loop import pump_until
 
 WORDS = 120

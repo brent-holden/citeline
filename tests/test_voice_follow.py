@@ -73,9 +73,10 @@ def make_view(width=600, height=300):
 
 def make_voice(view, controller, statuses=None, engine_check=lambda: None, **kw):
     kw.setdefault("source_resolver", lambda m: ("pulsesrc", None))  # no real devices
+    kw.setdefault("listener_factory", FakeListener)
     return vf.VoiceFollow(
         view, controller, on_status=(lambda s, d: statuses.append((s, d))) if statuses is not None else None,
-        listener_factory=FakeListener, engine_check=engine_check, **kw)
+        engine_check=engine_check, **kw)
 
 
 def spoken_text(view):
@@ -544,3 +545,229 @@ def test_section_jump_in_voice_mode_follows_from_the_heading(dropdown):
     position = dropdown.voice.matcher.position
     shown = dropdown.prompt_view.display.text.encode()
     assert shown[words[position].start:words[position].end].decode() == "Second"
+
+
+# --- audit: downloads, model switching, warnings ---------------------------------------------
+
+def fake_downloads(monkeypatch, installed):
+    """Download.start records jobs; is_installed consults `installed` (a set of spec ids)."""
+    jobs = []
+    monkeypatch.setattr(vf, "is_installed", lambda spec: spec.id in installed)
+    monkeypatch.setattr(vf.Download, "start", lambda spec, p, d: jobs.append((spec, p, d)))
+    return jobs
+
+
+class RealisticListener(FakeListener):
+    def start(self):
+        if not self.listening:   # like Listener.start(): no second on_ready
+            super().start()
+
+
+def test_switching_model_during_a_download_ignores_the_old_download(monkeypatch):
+    from teleprompter.speech.model import ENGLISH_20M, RUSSIAN_SMALL
+    installed = {RUSSIAN_SMALL.id}
+    jobs = fake_downloads(monkeypatch, installed)
+    view, controller = make_view()
+    statuses = []
+    voice = make_voice(view, controller, statuses, listener_factory=RealisticListener)
+    voice.start()                                   # English: needs a download
+    assert statuses[-1] == (vf.DOWNLOADING, "0%")
+    voice.set_model("ru")                           # Russian is already here
+    assert voice.state == vf.LISTENING and FakeListener.instances[-1].spec is RUSSIAN_SMALL
+    spec, progress, done = jobs[0]
+    assert spec is ENGLISH_20M
+    progress(0.5)                                   # the English download carries on...
+    assert voice.state == vf.LISTENING, statuses[-1]
+    installed.add(ENGLISH_20M.id)
+    done(None)                                      # ...and finishes
+    assert voice.state == vf.LISTENING, statuses[-3:]   # not "Model 50%" / stuck "Starting…"
+    assert len(FakeListener.instances) == 1 and voice.spec is RUSSIAN_SMALL
+
+
+def test_switching_to_a_missing_model_while_listening_downloads_it(monkeypatch):
+    from teleprompter.speech.model import CHINESE_SMALL
+    jobs = fake_downloads(monkeypatch, {model.ENGLISH_20M.id})
+    view, controller = make_view()
+    voice = make_voice(view, controller)
+    voice.start()
+    first = FakeListener.instances[-1]
+    voice.set_model("zh")
+    assert not first.listening and voice.state == vf.DOWNLOADING and voice.listening
+    assert jobs[-1][0] is CHINESE_SMALL
+
+
+def test_same_model_keeps_the_loaded_recognizer():
+    view, controller = make_view()
+    voice = make_voice(view, controller)
+    voice.start()
+    first = FakeListener.instances[-1]
+    voice.set_model("en", "")
+    voice.set_model("en", model.ENGLISH_20M.id)
+    voice.set_model("en", "no-such-model")        # falls back to the same recommended model
+    assert FakeListener.instances == [first] and first.listening
+
+
+def test_switching_model_while_paused_does_not_start_listening():
+    view, controller = make_view()
+    voice = make_voice(view, controller)
+    voice.start()
+    voice.stop()
+    voice.set_model("ru")
+    assert not voice.listening and len(FakeListener.instances) == 1
+    voice.start()
+    assert FakeListener.instances[-1].spec is model.RUSSIAN_SMALL
+
+
+def test_pausing_during_a_download_stays_paused_when_it_finishes(monkeypatch):
+    installed = set()
+    jobs = fake_downloads(monkeypatch, installed)
+    view, controller = make_view()
+    statuses = []
+    voice = make_voice(view, controller, statuses)
+    voice.start()
+    voice.stop()
+    _spec, _progress, done = jobs[0]
+    installed.add(model.ENGLISH_20M.id)
+    done(None)
+    assert statuses[-1] == (vf.PAUSED, "") and not voice.listening
+    assert FakeListener.instances == []
+
+
+def test_listener_error_stops_listening_and_can_be_retried():
+    view, controller = make_view()
+    statuses = []
+    voice = make_voice(view, controller, statuses)
+    voice.start()
+    listener = FakeListener.instances[-1]
+    listener.on_error("Microphone error: device busy")
+    assert statuses[-1] == (vf.ERROR, "Microphone error: device busy") and not voice.listening
+    voice.start()
+    assert voice.state == vf.LISTENING and voice.listening
+
+
+def test_microphone_change_while_paused_is_used_next_time():
+    view, controller = make_view()
+    voice = make_voice(view, controller,
+                       source_resolver=lambda m: (f"pulsesrc device={m}" if m else "pulsesrc", None))
+    voice.set_microphone("brio")
+    assert FakeListener.instances == []          # nothing opened
+    voice.start()
+    assert FakeListener.instances[-1].source == "pulsesrc device=brio"
+    listener = FakeListener.instances[-1]
+    listener.source = "untouched"
+    voice.set_microphone("brio")                 # unchanged: no restart
+    assert listener.source == "untouched"
+
+
+def test_new_script_while_listening_pauses_and_clears_highlight():
+    view, controller = make_view()
+    statuses = []
+    voice = make_voice(view, controller, statuses)
+    voice.start()
+    FakeListener.instances[-1].say("good morning everyone")
+    assert view.spoken_end > 0
+    voice.set_script("something else entirely")
+    assert not voice.listening and view.spoken_end == 0
+    assert statuses[-1][0] == vf.PAUSED and voice.matcher.position == 0
+
+
+def test_disable_turns_everything_off():
+    view, controller = make_view()
+    statuses = []
+    voice = make_voice(view, controller, statuses)
+    voice.start()
+    FakeListener.instances[-1].say("good morning")
+    voice.disable()
+    assert statuses[-1] == (vf.OFF, "") and view.spoken_end == 0 and not voice.listening
+    voice.toggle()
+    assert voice.listening
+    voice.toggle()
+    assert not voice.listening
+
+
+def test_target_follows_the_next_word_and_stops_at_the_end():
+    view, controller = make_view()
+    voice = make_voice(view, controller)
+    assert voice.target_px() == 0.0
+    voice.matcher.jump_to(len(voice.matcher.words))       # finished
+    last = voice.matcher.words[-1]
+    assert voice.target_px() == view.line_top_px(last.start)
+    empty = make_voice(*make_view())
+    empty.set_script("[pause]")
+    assert empty.target_px() is None and empty.tick(0.1) is False
+
+
+def test_silence_warning_waits_for_the_full_interval_and_uses_a_generic_name():
+    statuses = []
+    clock = Clock()
+    view, controller = make_view()
+    voice = make_voice(view, controller, statuses, clock=clock)
+    voice.start()
+    listener = FakeListener.instances[-1]
+    run_levels(clock, listener, vf.SILENT_LEVEL - 0.01, vf.SILENCE_WARN_US / 1e6 - 0.5)
+    assert statuses[-1] == (vf.LISTENING, "")             # not yet
+    run_levels(clock, listener, vf.SILENT_LEVEL - 0.01, 1)
+    assert statuses[-1][1] == vf.HEARD_NOTHING.format(mic="the microphone")
+
+
+def test_quiet_but_audible_input_counts_as_sound():
+    statuses = []
+    voice, clock, listener = dock_voice(statuses)
+    run_levels(clock, listener, vf.SILENT_LEVEL, 10)
+    assert statuses[-1] == (vf.LISTENING, "")
+
+
+def test_no_silence_warning_while_paused():
+    statuses = []
+    voice, clock, listener = dock_voice(statuses)
+    voice.stop()
+    run_levels(clock, listener, 0.0, 10)
+    assert statuses[-1][0] == vf.PAUSED
+
+
+def test_silence_clock_restarts_with_each_start():
+    statuses = []
+    voice, clock, listener = dock_voice(statuses)
+    voice.stop()
+    clock.t += 60_000_000            # a minute paused
+    voice.start()
+    run_levels(clock, listener, 0.0, 1)
+    assert statuses[-1] == (vf.LISTENING, "")
+
+
+def test_mismatch_hint_needs_enough_words_and_comes_once():
+    statuses = []
+    view, controller = make_view()
+    voice = make_voice(view, controller, statuses)
+    voice.start()
+    listener = FakeListener.instances[-1]
+    listener.say("zwölf boxkämpfer jagen viktor quer über den")   # seven words
+    assert statuses[-1] == (vf.LISTENING, "")
+    listener.say("zwölf boxkämpfer jagen viktor quer über den großen sylter deich")
+    assert statuses[-1] == (vf.LISTENING, vf.NOT_MATCHING)
+    n = len(statuses)
+    listener.say("zwölf boxkämpfer jagen viktor quer über den großen sylter deich")
+    assert len(statuses) == n                                     # once per session
+    voice.stop()
+    voice.start()                                                  # new session: may hint again
+    FakeListener.instances[-1].say("zwölf boxkämpfer jagen viktor quer über den großen sylter deich")
+    assert statuses[-1] == (vf.LISTENING, vf.NOT_MATCHING)
+
+
+def test_no_mismatch_hint_when_a_long_utterance_matches():
+    statuses = []
+    view, controller = make_view()
+    voice = make_voice(view, controller, statuses)
+    voice.start()
+    listener = FakeListener.instances[-1]
+    listener.say("good morning everyone and thanks for joining today I want to walk you through")
+    assert voice.matcher.position == 14
+    assert all(d != vf.NOT_MATCHING for _s, d in statuses)
+
+
+def test_hotwords_leave_out_long_notes_that_span_words():
+    view, controller = make_view()
+    voice = make_voice(view, controller)
+    voice.set_script("Meet Prynne [look up at camera two now] and Hester [smile]")
+    voice.start()
+    assert FakeListener.instances[-1].hotwords == ["Meet", "Prynne", "and", "Hester"]

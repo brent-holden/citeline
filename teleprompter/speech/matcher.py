@@ -17,7 +17,7 @@ SKIP = 5                 # words of speech or script that may be skipped to re-s
 REACQUIRE_RUN = 3        # consecutive unmatched spoken words that trigger a wider search...
 REACQUIRE_AHEAD = 60     # ...up to this many script words ahead
 
-_ANNOTATION = re.compile(r"\[[^\]]*\]")  # [pause], [laugh]: cues, not spoken
+_ANNOTATION = re.compile(r"\[[^\]\n]*\]")  # [pause], [laugh]: cues, not spoken (one line)
 
 # Scripts written without spaces between words: each character is matched as
 # its own token (Han, kana, Thai). Everything else splits on whitespace.

@@ -192,9 +192,10 @@ Scripts are plain text with a little Markdown:
 It's deliberately cautious, so ordinary text isn't mangled: `2*3*4`,
 `snake_case_words`, a lone `*` and unmatched `**` stay as written, and a
 script with no markup looks exactly as before. Longer bracketed notes
-(more than three words) stay as plain text but, like cues, are skipped by
-voice follow. Word counts (scroll speed, time left) leave out markup and
-cues.
+(more than three words, on one line) stay as plain text but, like cues, are
+skipped by voice follow. Word counts (scroll speed, time left) leave out
+markup and cues, and count each character of Chinese, Japanese and Thai as
+a word, as voice follow does.
 
 ## Opening documents
 

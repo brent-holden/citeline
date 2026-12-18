@@ -173,3 +173,82 @@ def grow_chars(matcher, transcript):
     for i in range(1, len(transcript) + 1):
         matcher.feed(transcript[:i])
     return matcher.position
+
+
+# --- audit: skip / re-acquire edge cases ----------------------------------------------------
+
+def test_extra_spoken_word_inside_a_sentence_is_skipped():
+    m = Matcher(SCRIPT)
+    assert grow(m, "good morning uh everyone and thanks") == 5
+
+
+def test_reacquire_needs_enough_information():
+    # three short words (< 8 letters together) are too ambiguous to jump on
+    filler = " ".join(f"word{i}" for i in range(20))
+    m = Matcher(f"start here {filler} it is so")
+    grow(m, "start here")
+    m.new_utterance()
+    grow(m, "it is so")
+    assert m.position == 2
+
+
+def test_reacquire_only_looks_a_limited_distance_ahead():
+    from teleprompter.speech.matcher import REACQUIRE_AHEAD
+    filler = " ".join(f"filler{i}" for i in range(REACQUIRE_AHEAD + 10))
+    m = Matcher(f"opening words {filler} remarkable distant paragraph")
+    grow(m, "opening words")
+    m.new_utterance()
+    grow(m, "remarkable distant paragraph")
+    assert m.position == 2   # too far: stays put rather than guessing
+
+
+def test_reacquire_picks_the_nearest_repeat_and_keeps_following():
+    chorus = "remember the deployment pipeline"
+    filler = " ".join(f"filler{i}" for i in range(15))
+    m = Matcher(f"intro text {filler} {chorus} first {filler} {chorus} second")
+    grow(m, "intro text")
+    m.new_utterance()
+    grow(m, "remember the deployment pipeline first")
+    assert m.words[m.position - 1].text == "first"
+    assert m.position == 2 + 15 + 5   # the first chorus, not the second
+
+
+def test_reacquire_then_same_utterance_keeps_growing():
+    m = Matcher(SCRIPT)
+    grow(m, "good morning everyone")
+    m.new_utterance()
+    grow(m, "last spring a single release took almost four hours")
+    assert m.words[m.position - 1].text == "hours"
+
+
+def test_chinese_reacquire_needs_four_characters():
+    m = Matcher(ZH_SCRIPT)
+    grow_chars(m, "对我做了介绍")
+    pos = m.position
+    m.new_utterance()
+    grow_chars(m, "谢谢大")          # three characters: not yet
+    assert m.position == pos
+    m.new_utterance()
+    grow_chars(m, "可以来找我")
+    assert ZH_SCRIPT.encode()[:m.words[m.position - 1].end].decode().endswith("找我")
+
+
+def test_script_words_skip_hidden_ranges():
+    text = "one CUE two"
+    start = text.index("CUE")
+    words = script_words(text, hidden=[(start, start + 3)])
+    assert [w.text for w in words] == ["one", "two"]
+
+
+def test_reset_and_jump_clamp_to_the_script():
+    m = Matcher("one two three")
+    m.reset(-5)
+    assert m.position == 0
+    m.jump_to(99)
+    assert m.position == 3 and m.finished
+
+
+def test_word_at_byte_between_and_inside_words():
+    m = Matcher("alpha  beta")
+    assert m.word_at_byte(5) == 1   # in the gap: the next word
+    assert m.word_at_byte(3) == 0   # inside a word: that word

@@ -190,3 +190,117 @@ def test_level_meter_reports_errors():
     meter = LevelMeter("", lambda v: None, errors.append, source="nosuchelement")
     meter.start()
     assert errors and not meter.running
+
+
+# --- audit: hot-plug watching ---------------------------------------------------------------
+
+class WatchedProvider:
+    def __init__(self, devices, can_start=True):
+        self.devices, self.can_start = devices, can_start
+        self.started = 0
+        self.bus = Gst.Bus.new()
+
+    def start(self):
+        if self.can_start:
+            self.started += 1
+        return self.can_start
+
+    def stop(self):
+        self.started -= 1
+
+    def get_devices(self):
+        return list(self.devices)
+
+    def get_bus(self):
+        return self.bus
+
+
+class Msg:
+    def __init__(self, kind):
+        self.type = kind
+
+
+def test_hotplug_messages_call_on_changed():
+    changes = []
+    mon = MicrophoneMonitor(on_changed=lambda: changes.append(True))
+    mon._provider = WatchedProvider([])
+    mon.start()
+    for kind in (Gst.MessageType.DEVICE_ADDED, Gst.MessageType.DEVICE_REMOVED,
+                 Gst.MessageType.DEVICE_CHANGED):
+        assert mon._on_message(None, Msg(kind)) is True   # keep watching
+    mon._on_message(None, Msg(Gst.MessageType.EOS))      # unrelated: ignored
+    assert len(changes) == 3
+    mon.stop()
+
+
+def test_monitor_start_stop_balance_the_provider():
+    mon = MicrophoneMonitor()
+    provider = mon._provider = WatchedProvider(
+        [FakeDevice("Brio", "brio", props="props, device.class=sound")])
+    mon.start()
+    mon.start()                       # idempotent
+    assert provider.started == 1 and mon._watch is not None
+    # while watching, listing uses the running provider (no extra start/stop)
+    assert [m.id for m in mon.list()] == ["brio"] and provider.started == 1
+    mon.stop()
+    mon.stop()
+    assert provider.started == 0 and mon._watch is None
+
+
+def test_monitor_that_cannot_start_lists_nothing_and_does_not_watch():
+    mon = MicrophoneMonitor()
+    mon._provider = WatchedProvider([FakeDevice("Brio", "brio")], can_start=False)
+    mon.start()
+    assert mon._watch is None
+    assert [m.id for m in mon.list()] == ["brio"]   # falls back to get_devices()
+
+
+def test_no_pulse_provider():
+    mon = MicrophoneMonitor()
+    mon._provider = None
+    assert not mon.available and mon.list() == [] and mon.default() is None
+    mon.start()
+    mon.stop()
+    from teleprompter.speech.microphones import choose
+    assert choose(BRIO.id, mon).source == f'pulsesrc device="{BRIO.id}"'
+
+
+def test_replugged_microphone_is_used_again():
+    from teleprompter.speech.microphones import choose
+    mics = [DOCK]
+    mon = ListMonitor(mics)
+    assert choose(BRIO.id, mon).notice                # unplugged: fallback with a notice
+    mics.append(BRIO)                                 # plugged back in
+    c = choose(BRIO.id, mon)
+    assert c.mic == BRIO and c.notice is None
+
+
+def test_unplugged_choice_with_no_default_mic():
+    from teleprompter.speech.microphones import choose
+    c = choose("alsa_input.gone", ListMonitor([BRIO]))
+    assert c.source == "pulsesrc" and c.mic is None and c.notice
+
+
+def test_devices_without_a_usable_element_are_skipped():
+    class NoElement(FakeDevice):
+        def create_element(self, _name):
+            return None
+
+    class EmptyName(FakeDevice):
+        def create_element(self, _name):
+            return FakeElement("")
+
+    assert _to_microphone(NoElement("x", "x", props="props, device.class=sound")) is None
+    assert _to_microphone(EmptyName("y", "y", props="props, device.class=sound")) is None
+
+
+def test_level_meter_start_twice_and_stop_idle():
+    need_elements("audiotestsrc", "audioconvert", "level", "fakesink")
+    meter = LevelMeter("", lambda v: None, source="audiotestsrc wave=silence is-live=true")
+    meter.stop()                      # not running: fine
+    meter.start()
+    first = meter._pipeline
+    meter.start()
+    assert meter._pipeline is first
+    meter.stop()
+    assert not meter.running

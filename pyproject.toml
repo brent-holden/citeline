@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "citeline"
-version = "0.7.0"
+version = "0.7.1"
 description = "A teleprompter for GNOME that drops down under your camera and follows your voice"
 requires-python = ">=3.9"
 dependencies = []

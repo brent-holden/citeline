@@ -63,6 +63,14 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.7.1" date="2026-12-18">
+      <description>
+        <p>The tray icon is optional. Without one, closing the editor no longer
+        quits Citeline: the prompter, system-wide shortcuts and phone remote
+        keep working, launching it again brings the editor back, and Quit
+        (Ctrl+Q) is in the editor's main menu.</p>
+      </description>
+    </release>
     <release version="0.7.0" date="2026-12-18">
       <description>
         <p>Teleprompter is now called Citeline. Your settings, scripts and

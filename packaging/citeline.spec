@@ -1,7 +1,7 @@
 %global app_id io.github.brent_holden.Citeline
 
 Name:           citeline
-Version:        0.7.0
+Version:        0.7.1
 Release:        1%{?dist}
 Summary:        Scroll a script at your reading speed
 
@@ -102,6 +102,11 @@ appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/%{app_id}.meta
 %{_datadir}/icons/hicolor/symbolic/apps/%{app_id}-symbolic.svg
 
 %changelog
+* Fri Dec 18 2026 Brent Holden - 0.7.1-1
+- The tray is optional: closing the editor keeps Citeline running (drop-down,
+  shortcuts, phone remote); launch it again for the editor, Quit (Ctrl+Q) from
+  its main menu
+
 * Fri Dec 18 2026 Brent Holden - 0.7.0-1
 - Renamed from Teleprompter to Citeline (app ID io.github.brent_holden.Citeline,
   command citeline); settings, scripts and speech models move over on first start

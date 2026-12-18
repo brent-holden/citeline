@@ -3,7 +3,8 @@
 import pytest
 
 from citeline import placement as pl
-from citeline.overlay import SLIDE_MS
+from citeline import overlay
+from citeline.overlay import SLIDE_MS, monitor_workarea
 from citeline.settings import SettingsStore
 from tests.loop import pump_until
 
@@ -27,9 +28,6 @@ class FakeMonitor:
 
     def get_scale_factor(self):
         return self.scale
-
-    def get_workarea(self):
-        return self.work
 
     def get_model(self):
         return self.model
@@ -58,8 +56,9 @@ class FakeWindow:
 
 
 class FakeX11:
-    def __init__(self, pointer=None):
+    def __init__(self, pointer=None, workareas=()):
         self._pointer = pointer
+        self._workareas = list(workareas)  # root (device) pixels
         self.moves = []
         self.overlays = []
 
@@ -71,6 +70,15 @@ class FakeX11:
 
     def make_overlay(self, xid):
         self.overlays.append(xid)
+
+    def workareas(self):
+        return self._workareas
+
+
+def device_workareas(monitors, scale=1):
+    """What Mutter publishes in _GTK_WORKAREAS_D0: one work area per monitor."""
+    return [(m.work.x * scale, m.work.y * scale, m.work.width * scale, m.work.height * scale)
+            for m in monitors]
 
 
 LEFT = FakeMonitor("eDP-1", 0, 1920, top=32, model="Laptop")
@@ -87,7 +95,7 @@ def settings(tmp_path):
 
 def placed(settings, pointer=None, monitors=(LEFT, RIGHT)):
     p = pl.Placement(FakeWindow(list(monitors)), settings)
-    p.x11 = FakeX11(pointer)
+    p.x11 = FakeX11(pointer, device_workareas(monitors))
     p.xid = 42
     return p
 
@@ -236,18 +244,76 @@ def test_compute_clamps_the_offset_to_the_monitor(settings):
 
 def test_compute_uses_the_window_scale(settings):
     p = pl.Placement(FakeWindow([LEFT], scale=2), settings)
-    p.x11, p.xid = FakeX11(), 42
+    p.x11, p.xid = FakeX11(workareas=device_workareas([LEFT], scale=2)), 42
     pos = p.compute()
     assert pos.x == (1920 - 720) // 2 * 2 and pos.shown_y == 64 and pos.hidden_y == 64 - 440
 
 
 def test_compute_without_a_workarea_uses_the_monitor_top(settings):
-    class Old(FakeMonitor):
-        get_workarea = None
+    mon = FakeMonitor("VGA-1", 0, 1920, top=32)
+    p = placed(settings, monitors=(mon,))
+    p.x11 = FakeX11()                         # the WM publishes no work area
+    assert p.compute().shown_y == 0
 
-    mon = Old("VGA-1", 0, 1920, top=32)
-    pos = placed(settings, monitors=(mon,)).compute()
-    assert pos.shown_y == 0
+
+def test_compute_never_asks_gdk_for_the_workarea(settings):
+    class Deprecated(FakeMonitor):
+        def get_workarea(self):
+            raise AssertionError("GdkX11.X11Monitor.get_workarea is deprecated")
+
+    mon = Deprecated("eDP-1", 0, 1920, top=32)
+    assert placed(settings, monitors=(mon,)).compute().shown_y == 32
+
+
+def test_compute_with_a_single_screen_wide_net_workarea(settings):
+    # No per-monitor areas: EWMH _NET_WORKAREA spans both monitors, below a 32px bar.
+    settings.set("dropdown_monitor", "DP-2")
+    p = placed(settings)
+    p.x11 = FakeX11(workareas=[(0, 32, 1920 + 2560, 1080 - 32)])
+    pos = p.compute()
+    assert pos.x == 1920 + (2560 - 720) // 2 and pos.shown_y == 32
+
+
+# --- monitor_workarea: the WM's work areas clipped to one monitor -------------------------------
+
+def test_monitor_workarea_picks_the_monitors_own_area():
+    areas = [(0, 32, 1920, 1048), (1920, 0, 2560, 1080)]
+    assert monitor_workarea((0, 0, 1920, 1080), areas, 1) == (0, 32, 1920, 1048)
+    assert monitor_workarea((1920, 0, 2560, 1080), areas, 1) == (1920, 0, 2560, 1080)
+
+
+def test_monitor_workarea_clips_a_screen_wide_area_to_the_monitor():
+    screen = [(0, 32, 4480, 1048)]
+    assert monitor_workarea((1920, 0, 2560, 1080), screen, 1) == (1920, 32, 2560, 1048)
+
+
+def test_monitor_workarea_without_areas_is_the_whole_monitor():
+    assert monitor_workarea((1920, 0, 2560, 1440), [], 1) == (1920, 0, 2560, 1440)
+
+
+def test_monitor_workarea_ignores_areas_that_only_touch_the_monitor():
+    # The left monitor's area shares an edge with the right monitor but no pixels.
+    assert monitor_workarea((1920, 0, 2560, 1080), [(0, 32, 1920, 1048)], 1) == (1920, 0, 2560, 1080)
+
+
+def test_monitor_workarea_prefers_the_largest_overlap():
+    areas = [(1800, 50, 200, 100), (1920, 28, 2560, 1052)]
+    assert monitor_workarea((1920, 0, 2560, 1080), areas, 1) == (1920, 28, 2560, 1052)
+
+
+def test_monitor_workarea_converts_device_pixels_to_logical():
+    # Scale 2: the 3072x1728 device-pixel monitor is 1536x864 logical; bar 56 device px.
+    assert monitor_workarea((0, 0, 1536, 864), [(0, 56, 3072, 1672)], 2) == (0, 28, 1536, 836)
+
+
+def test_monitor_workarea_on_a_monitor_below_another():
+    areas = [(0, 32, 1920, 1048), (0, 1080, 1920, 1080)]
+    assert monitor_workarea((0, 1080, 1920, 1080), areas, 1) == (0, 1080, 1920, 1080)
+
+
+def test_x11_rect_and_cardinal_helpers():
+    assert overlay._rects([0, 32, 1920, 1048, 1920, 0]) == [(0, 32, 1920, 1048)]
+    assert overlay._int32(0xFFFFFFF0) == -16 and overlay._int32(56) == 56
 
 
 def test_size_changes_are_used_on_reposition(settings):
@@ -327,3 +393,36 @@ def test_monitor_label_uses_the_description_without_a_model():
             return "Built-in display"
 
     assert pl.monitor_label(Described("eDP-1", 0, 10, model=None)) == "Built-in display (eDP-1)"
+
+
+def test_x11_reads_the_work_areas_from_the_root_window():
+    """The real libX11 path, against the test's private Xvfb (no window manager)."""
+    import ctypes
+
+    try:
+        x = overlay.X11()
+    except OSError:
+        pytest.fail("no X display under scripts/test.sh")
+    lib, dpy = x._lib, x._dpy
+    root = lib.XDefaultRootWindow(dpy)
+    lib.XDeleteProperty.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong]
+
+    def put(prop, values):
+        data = (ctypes.c_long * len(values))(*values)
+        lib.XChangeProperty(dpy, root, x._atom(prop), overlay._XA_CARDINAL, 32, 0, data, len(values))
+
+    props = ("_NET_CURRENT_DESKTOP", "_NET_WORKAREA", "_GTK_WORKAREAS_D0", "_GTK_WORKAREAS_D1")
+    try:
+        for prop in props:
+            lib.XDeleteProperty(dpy, root, x._atom(prop))
+        assert x.workareas() == []
+        put("_NET_WORKAREA", [0, 32, 1920, 1048, 0, 40, 1920, 1040])
+        assert x.workareas() == [(0, 32, 1920, 1048)]
+        put("_NET_CURRENT_DESKTOP", [1])
+        assert x.workareas() == [(0, 40, 1920, 1040)]
+        put("_GTK_WORKAREAS_D1", [0, 56, 1920, 1024, 1920, 0, 2560, 1440])
+        assert x.workareas() == [(0, 56, 1920, 1024), (1920, 0, 2560, 1440)]
+    finally:
+        for prop in props:
+            lib.XDeleteProperty(dpy, root, x._atom(prop))
+        x.flush()

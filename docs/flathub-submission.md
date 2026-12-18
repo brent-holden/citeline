@@ -7,6 +7,16 @@ it onto Flathub as well. The submission manifest is
 
 ## Before submitting
 
+> **Flathub's submission rules (read first).** The PR template asks the
+> submitter to confirm that no AI tools or agents generated or automated the
+> submission PR or its review interactions, to disclose AI-generated material
+> in the app or its packaging, to show a meaningful development history and
+> real-world use, and to attach a video of the Flatpak running. So the
+> submission has to be made by the maintainer personally, once the project
+> has some history. Until then, the self-hosted repository on GitHub Pages is
+> how the Flatpak is published.
+
+
 1. **Make the GitHub repository public.** Flathub fetches the source over
    https, and both the linter and the store check that the homepage and the
    screenshot URLs in the metainfo resolve (they point at

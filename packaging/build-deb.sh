@@ -37,7 +37,7 @@ apt-get install -y -qq --no-install-recommends \
 
 cp -a /src /build && cd /build
 echo "==> Unit tests (GTK tests under Xvfb, against Ubuntu GTK and libadwaita)"
-xvfb-run -a python3 -m pytest -v
+dbus-run-session -- xvfb-run -a python3 -m pytest -v  # session bus, like CI (app and CLI tests)
 
 echo "==> Package tree"
 APP=io.github.brent_holden.Teleprompter

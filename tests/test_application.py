@@ -566,6 +566,8 @@ def test_global_shortcuts_off_in_settings(settings, fake_shortcuts):
 
 def test_cli_flag_controls_the_running_instance(settings, tmp_path, monkeypatch):
     """`teleprompter --faster` from a second process reaches this one."""
+    if not os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
+        pytest.skip("needs a D-Bus session bus (CI runs under dbus-run-session)")
     import uuid
     monkeypatch.setenv("TELEPROMPTER_APP_ID", f"io.github.brent_holden.TeleprompterTest{uuid.uuid4().hex[:8]}")
     repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

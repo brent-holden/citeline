@@ -366,7 +366,10 @@ def test_actions_drive_the_dropdown(settings):
         app.activate_action("slower", None)
         assert dropdown.controller.wpm == start - 10
         assert app.editor.editor_speed.get_value() == start - 10  # editor follows
-        yield 300
+        for _ in range(50):  # frames arrive irregularly under Xvfb: wait for movement
+            if dropdown.controller.progress_fraction > 0:
+                break
+            yield 100
         assert dropdown.controller.progress_fraction > 0
         app.activate_action("restart", None)
         assert dropdown.controller.progress_fraction == 0

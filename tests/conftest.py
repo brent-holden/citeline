@@ -44,3 +44,19 @@ def no_real_background_portal(monkeypatch):
     from teleprompter import autostart
 
     monkeypatch.setattr(autostart, "PORTAL_BUS_NAME", "io.github.brent_holden.Teleprompter.NoPortal")
+
+
+@pytest.fixture(autouse=True)
+def no_real_firewall(monkeypatch):
+    """Never let a test read the host's firewall: results would depend on the machine.
+
+    Settings dialogs check the firewall when the phone remote is on; this makes
+    that check see "no firewall". Firewall tests pass fakes explicitly.
+    """
+    from teleprompter import firewall
+    from teleprompter.settings_dialog import SettingsDialog
+
+    monkeypatch.setattr(firewall, "FIREWALLD", "io.github.brent_holden.Teleprompter.NoFirewall")
+    monkeypatch.setattr(firewall, "UFW_PATHS", ())
+    monkeypatch.setattr(SettingsDialog, "firewall_check", staticmethod(
+        lambda port, address: firewall.Check(firewall.OPEN, port)))

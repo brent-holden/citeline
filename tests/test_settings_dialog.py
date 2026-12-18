@@ -467,3 +467,105 @@ def test_dialog_scroll_mode_updates_the_editor_buttons(tmp_path, fake_mics):
     d.scroll_mode_drop.set_selected(1)
     assert w.mode_buttons["activated"].get_active()
     assert store.get("scroll_mode") == "activated"
+
+
+# --- firewall check for the phone remote ----------------------------------------------------
+
+def firewall_dialog(tmp_path, monkeypatch, result_for):
+    from teleprompter import firewall
+    from tests.loop import pump_until
+
+    seen = []
+
+    def check(port, address):
+        seen.append((port, address))
+        return result_for(firewall, port)
+
+    monkeypatch.setattr(SettingsDialog, "firewall_check", staticmethod(check))
+    d, store = make_dialog(tmp_path)
+    d.remote_switch.set_active(True)
+    assert pump_until(lambda: d.firewall_result is not None)
+    return d, seen
+
+
+def test_firewall_check_runs_for_the_link(tmp_path, lan, monkeypatch):
+    d, seen = firewall_dialog(tmp_path, monkeypatch, lambda fw, port: fw.Check(
+        fw.OPEN, port, "firewalld", "FedoraWorkstation"))
+    assert seen == [(8765, "192.168.1.5")]  # the first link's address and port
+    assert d.firewall_group.get_visible()
+    assert d.firewall_row.get_title() == "The firewall lets your network connect"
+    assert "FedoraWorkstation" in d.firewall_row.get_subtitle()
+    assert not d.firewall_command_row.get_visible()
+
+
+def test_blocked_firewall_shows_the_command(tmp_path, lan, monkeypatch):
+    from teleprompter import firewall
+    monkeypatch.setattr(firewall, "in_flatpak", lambda: True)
+    d, _ = firewall_dialog(tmp_path, monkeypatch, lambda fw, port: fw.Check(
+        fw.BLOCKED, port, "firewalld", "home", "wlp0s20f3", "192.168.0.0/23"))
+    assert d.firewall_row.get_title() == "The firewall blocks the phone remote"
+    assert "home" in d.firewall_row.get_subtitle() and "8765" in d.firewall_row.get_subtitle()
+    assert d.firewall_command_row.get_visible()
+    assert d.firewall_command_row.get_title() == d.firewall_result.fix_command
+    assert "sudo firewall-cmd" in d.firewall_command_row.get_title()
+    assert "192.168.0.0/23" in d.firewall_command_row.get_subtitle()
+    assert not d.firewall_fix_button.get_visible()  # the Flatpak can't change the firewall
+    copied = []
+    d._copy = copied.append
+    button = next(w for w in _descendants(d.firewall_command_row) if isinstance(w, Gtk.Button)
+                  and w.get_icon_name() == "edit-copy-symbolic")
+    button.emit("clicked")
+    assert copied == [d.firewall_result.fix_command]
+
+
+def test_fix_now_outside_the_flatpak(tmp_path, lan, monkeypatch):
+    from teleprompter import firewall
+    monkeypatch.setattr(firewall, "can_fix_here", lambda result: True)
+    d, _ = firewall_dialog(tmp_path, monkeypatch, lambda fw, port: fw.Check(
+        fw.BLOCKED, port, "firewalld", "home", "wlp0s20f3", "192.168.0.0/23"))
+    assert d.firewall_fix_button.get_visible()
+    assert "Fix Now" in d.firewall_command_row.get_subtitle()
+
+
+def test_fix_now_runs_pkexec_and_checks_again(tmp_path, lan, monkeypatch):
+    from teleprompter import firewall
+    from tests.loop import pump_until
+    states = iter([firewall.BLOCKED, firewall.OPEN])
+    d, seen = firewall_dialog(tmp_path, monkeypatch, lambda fw, port: fw.Check(
+        next(states), port, "firewalld", "home", "wlp0s20f3", "192.168.0.0/23"))
+    monkeypatch.setattr(firewall, "pkexec_argv", lambda result: ["true"])  # "authorised, done"
+    d.firewall_fix_button.emit("clicked")
+    assert pump_until(lambda: d.firewall_result.state == firewall.OPEN)
+    assert len(seen) == 2
+
+
+def test_fix_now_cancelled(tmp_path, lan, monkeypatch):
+    from teleprompter import firewall
+    from tests.loop import pump_until
+    d, _ = firewall_dialog(tmp_path, monkeypatch, lambda fw, port: fw.Check(
+        fw.BLOCKED, port, "firewalld", "home", "wlp0s20f3", "192.168.0.0/23"))
+    monkeypatch.setattr(firewall, "pkexec_argv", lambda result: ["sh", "-c", "exit 126"])
+    d.firewall_fix_button.emit("clicked")
+    assert pump_until(lambda: d.firewall_row.get_subtitle() == "Cancelled")
+    assert d.firewall_fix_button.get_sensitive()
+
+
+def test_ufw_maybe_and_unknown(tmp_path, lan, monkeypatch):
+    d, _ = firewall_dialog(tmp_path, monkeypatch, lambda fw, port: fw.Check(
+        fw.MAYBE, port, "ufw", subnet="192.168.0.0/23"))
+    assert "ufw" in d.firewall_row.get_title()
+    assert "sudo ufw allow" in d.firewall_command_row.get_title()
+
+
+def test_firewall_check_failure_is_shown_not_raised(tmp_path, lan, monkeypatch):
+    def boom(fw, port):
+        raise OSError("no system bus")
+    d, _ = firewall_dialog(tmp_path, monkeypatch, boom)
+    assert d.firewall_row.get_title() == "Couldn't check the firewall"
+    assert d.firewall_row.get_subtitle() == "No system bus"
+    assert not d.firewall_command_row.get_visible()
+
+
+def test_firewall_hidden_while_the_remote_is_off(tmp_path, lan):
+    d, _ = make_dialog(tmp_path)
+    assert not d.firewall_group.get_visible()

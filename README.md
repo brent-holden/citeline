@@ -155,7 +155,9 @@ which doesn't update itself.
 The Flatpak bundles the speech recogniser (x86_64) and has microphone access
 (`--socket=pulseaudio` — Flatpak has no microphone portal yet) and network
 access (used to download speech models, and by the phone remote when you
-turn it on).
+turn it on). It may also ask firewalld, read-only, whether the phone remote's
+port is open (`--system-talk-name=org.fedoraproject.FirewallD1`); it can't
+change the firewall.
 
 ### From source
 
@@ -299,23 +301,51 @@ in-window (fullscreen) prompter.
 
 ## Phone remote
 
-Control the prompter from a phone or tablet — handy when someone else runs
-the prompter, or the computer is across the room.
+Control the prompter from a phone or tablet's web browser — handy when
+someone else runs the prompter, or the computer is across the room. Nothing
+to install on the phone.
+
+### Setting it up
 
 1. *Settings → Phone remote → Allow phone remote*.
 2. Scan the QR code with the phone's camera, or open the link shown under it
    (`http://<your computer's address>:8765/?t=<secret>`; copy button
    alongside). The phone must be on the same network (Wi-Fi/LAN).
+3. Under the link, Settings shows whether your firewall lets the phone in
+   (see [Firewall](#firewall)). If it says the firewall blocks the phone
+   remote, run the command it shows.
 
-The page has big buttons for **play/pause**, **restart**, **slower/faster**
-(with the current wpm), **voice follow** on/off and **show/hide the
-prompter**; a **progress bar** you can tap to jump; and the **time left**.
-Under *Director mode*, type or paste a script and press **Send to
-prompter**: it replaces the script, drops the prompter down and waits,
-paused at the top, for someone to press Play. It also appears in the editor.
+### What the phone page does
+
+- Big buttons for **play/pause**, **restart**, **slower/faster** (with the
+  current wpm), **voice follow** on/off and **show/hide the prompter**.
+- A **progress bar** you can tap to jump anywhere in the script, and the
+  **time left**.
+- **Director mode**: type or paste a script and press **Send to prompter**.
+  It replaces the script, drops the prompter down and waits, paused at the
+  top, for someone to press Play. The script also appears in the editor.
+
 The remote drives the drop-down prompter.
 
-Security:
+### How it works
+
+Turning it on starts a small web server inside the app (Python's standard
+library, on a background thread) on port **8765**; if that port is busy it
+tries the next nine and shows the one it got (*Settings → Phone remote →
+Port* to choose another). The server answers only:
+
+| Request        | What it does                                                        |
+|----------------|---------------------------------------------------------------------|
+| `GET /`        | the remote page (one self-contained page, built into the app)       |
+| `GET /state`   | play state, mode, wpm, progress, time left, script name (JSON)      |
+| `POST /action` | play-pause, restart, faster, slower, toggle-voice, toggle-prompter, or jump to a fraction |
+| `POST /script` | replace the script (Director mode)                                  |
+
+The page polls `/state` to keep its display current and posts to `/action`
+when you tap a button. Every action runs on the app's main loop, exactly as
+if you'd pressed the key on the computer.
+
+### Security
 
 - **Off by default.** Nothing listens on the network until you turn it on;
   turning it off stops the server.
@@ -326,12 +356,53 @@ Security:
 - **Local network only, plain HTTP.** It's meant for your home/studio
   network: the traffic isn't encrypted, so don't use it on untrusted public
   Wi-Fi, and don't forward the port to the internet.
-- It serves only its own built-in page and a small JSON API (no files from
-  disk), caps request sizes, and runs on port **8765** by default
-  (*Settings → Phone remote → Port*; if that's busy, the next free one is
-  used and shown). Fedora Workstation's firewall allows it out of the box;
-  on other setups you may need to open the port (e.g.
-  `sudo firewall-cmd --add-port=8765/tcp`).
+- It serves only its own built-in page and the JSON API above (no files from
+  disk), caps request sizes and JSON nesting, and keeps the token out of logs
+  and referrers.
+
+### Firewall
+
+A firewall that rejects incoming connections stops the phone from opening
+the link (the page just times out). Fedora Workstation's default zone
+(`FedoraWorkstation`) allows ports 1025–65535, but a network assigned to
+another zone (`home`, `public`, …) usually doesn't.
+
+When the remote is on, Settings checks for you, read-only and without root:
+
+- **firewalld** (Fedora, RHEL, openSUSE): it asks firewalld over D-Bus which
+  zone the network in the link is in, reads that zone and the active
+  policies that apply to traffic into this computer (their ports, services
+  and rich rules), and works out whether a phone on your network can reach
+  the remote's port. It shows *The firewall lets your network connect* or
+  *The firewall blocks the phone remote*, with the zone. The refresh button
+  checks again.
+- **ufw** (Ubuntu, Debian): ufw's rules can't be read without root, so if
+  ufw is on (or, from the Flatpak, might be) it says the firewall *may*
+  block the phone remote.
+
+When it's blocked, Settings shows the command that opens the port **only to
+your local network**, with a copy button. For firewalld on a
+`192.168.0.0/23` network in zone `home`:
+
+```sh
+sudo firewall-cmd --permanent --zone=home --add-rich-rule='rule family="ipv4" source address="192.168.0.0/23" port port="8765" protocol="tcp" accept' && sudo firewall-cmd --reload
+```
+
+For ufw:
+
+```sh
+sudo ufw allow from 192.168.0.0/23 to any port 8765 proto tcp comment teleprompter
+```
+
+The RPM and .deb also offer **Fix Now**, which runs that command after
+asking for your password (pkexec). The Flatpak can only show the command:
+its sandbox can read the firewall but not change it. The rule covers the
+network you were on when you ran it; run it again after moving to another
+network, or after changing the port.
+
+To remove the rule later, run the same command with `--remove-rich-rule`
+instead of `--add-rich-rule` (firewalld), or
+`sudo ufw delete allow from 192.168.0.0/23 to any port 8765 proto tcp` (ufw).
 
 ## Keyboard and mouse
 
@@ -401,7 +472,8 @@ Via the gear button in the header bar (written to
   or a specific input, with a live level test),
   spoken-word highlight colour
 - Phone remote: on/off (off by default), the link(s) to open with a QR code
-  and copy buttons, *New link* (new secret token), port (default 8765)
+  and copy buttons, whether the firewall lets your network in (and the
+  command that fixes it), *New link* (new secret token), port (default 8765)
 
 ## Development
 
@@ -418,7 +490,9 @@ tests' notifications and portal requests, never reach your desktop. Plain
 
 The core logic (`Script` and its Markdown conversion, `ScrollController`, `Countdown`, `SettingsStore`,
 `PromptSession` — modes, countdown, time left and pace — drop-down placement, the speech-to-script matcher and model installer,
-the phone remote's HTTP server and security checks, and its QR encoder,
+the phone remote's HTTP server and security checks, its QR encoder and
+firewall check (route parsing, firewalld zones, policies and rich rules, the
+fix commands; and against a fake firewalld on a private bus),
 the document importers — on `.pptx`/`.docx`/`.odt`/`.odp` files built in the
 test, and a PDF drawn with cairo, read with each installed Poppler backend)
 is fully unit-tested headless; real speech recognition is tested on the

@@ -59,6 +59,13 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.6.0" date="2026-12-18">
+      <description>
+        <p>The phone remote now checks whether your firewall lets phones on your
+        network connect, and if not, shows the command that opens its port to
+        your local network only.</p>
+      </description>
+    </release>
     <release version="0.5.1" date="2026-12-18">
       <description>
         <p>Teleprompter now starts in the system tray, and at login (you can turn

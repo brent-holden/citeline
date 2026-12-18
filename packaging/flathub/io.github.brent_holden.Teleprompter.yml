@@ -26,8 +26,12 @@ finish-args:
   # Voice follow: the microphone. There is no microphone portal yet, so this
   # is the standard route (PipeWire via its PulseAudio server).
   - --socket=pulseaudio
-  # Voice follow: downloading speech models (once per language, on request)
+  # Voice follow: downloading speech models (once per language, on request),
+  # and the phone remote's small web server (off by default)
   - --share=network
+  # Phone remote: read-only check of whether firewalld lets the local network
+  # reach the remote's port (queries only; the sandbox can't change the firewall)
+  - --system-talk-name=org.fedoraproject.FirewallD1
 modules:
   # Speech recognition for voice follow. Prebuilt
   # wheels: sherpa-onnx-core bundles its own onnxruntime. x86_64 only.

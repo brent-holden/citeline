@@ -8,7 +8,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 gi.require_version("PangoCairo", "1.0")
 
-from gi.repository import Adw, Gdk, Gtk, Pango, PangoCairo  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango, PangoCairo  # noqa: E402
 
 from teleprompter.settings import SettingsStore  # noqa: E402
 
@@ -43,11 +43,18 @@ def _monitor_choices() -> list[tuple[str, str]]:
             if m.get_connector()]
 
 
+def _default_firewall_check(port: int, address: str | None):
+    from teleprompter import firewall
+    return firewall.check(port, address)
+
+
 class SettingsDialog(Adw.PreferencesDialog):
     """Write-through settings dialog: every change is saved immediately."""
 
     # Swappable for tests; raises ImportError/ValueError without GStreamer.
     mic_monitor_factory = staticmethod(_default_mic_monitor)
+    # Swappable for tests: (port, LAN address) -> firewall.Check. Runs on a thread.
+    firewall_check = staticmethod(_default_firewall_check)
 
     def __init__(
         self,
@@ -315,6 +322,7 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.remote_links_group.add(self.remote_qr_row)
         self.remote_url_rows: list[Adw.ActionRow] = []
         self.remote_urls: list[str] = []
+        self._build_firewall_group(page)
         self.remote_options_group = Adw.PreferencesGroup()
         page.add(self.remote_options_group)
 
@@ -332,6 +340,146 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.remote_port_row.set_subtitle("If it's busy, the next free port is used")
         self.remote_options_group.add(self.remote_port_row)
         self._refresh_remote()
+
+    def _build_firewall_group(self, page) -> None:
+        """Whether the firewall lets the phone in, and the command that fixes it."""
+        self.firewall_group = Adw.PreferencesGroup()
+        page.add(self.firewall_group)
+        self.firewall_result = None
+        self._firewall_generation = 0
+
+        self.firewall_icon = Gtk.Image(icon_name="content-loading-symbolic")
+        self.firewall_row = Adw.ActionRow(title="Checking the firewall…", use_markup=False)
+        self.firewall_row.add_prefix(self.firewall_icon)
+        self.firewall_recheck = Gtk.Button(icon_name="view-refresh-symbolic", valign=Gtk.Align.CENTER,
+                                           tooltip_text="Check again")
+        self.firewall_recheck.add_css_class("flat")
+        self.firewall_recheck.connect("clicked", lambda *_: self._check_firewall())
+        self.firewall_row.add_suffix(self.firewall_recheck)
+        self.firewall_group.add(self.firewall_row)
+
+        self.firewall_command_row = Adw.ActionRow(title_selectable=True, use_markup=False)
+        self.firewall_command_row.add_css_class("monospace")
+        copy = Gtk.Button(icon_name="edit-copy-symbolic", valign=Gtk.Align.CENTER,
+                          tooltip_text="Copy command")
+        copy.add_css_class("flat")
+        copy.connect("clicked", lambda *_: self._copy(self.firewall_result.fix_command))
+        self.firewall_command_row.add_suffix(copy)
+        self.firewall_fix_button = Gtk.Button(label="Fix Now", valign=Gtk.Align.CENTER,
+                                              tooltip_text="Asks for your password")
+        self.firewall_fix_button.add_css_class("suggested-action")
+        self.firewall_fix_button.connect("clicked", lambda *_: self._fix_firewall())
+        self.firewall_command_row.add_suffix(self.firewall_fix_button)
+        self.firewall_command_row.set_visible(False)
+        self.firewall_group.add(self.firewall_command_row)
+
+    def _check_firewall(self) -> None:
+        """Check (on a thread: it waits on D-Bus) whether a phone can reach the remote."""
+        import threading
+        from urllib.parse import urlsplit
+
+        if not self.remote_urls:
+            return
+        url = urlsplit(self.remote_urls[0])
+        port, address = url.port, url.hostname
+        self._firewall_generation += 1
+        generation = self._firewall_generation
+        self.firewall_icon.set_from_icon_name("content-loading-symbolic")
+        self.firewall_row.set_title("Checking the firewall…")
+        self.firewall_row.set_subtitle("")
+        self.firewall_command_row.set_visible(False)
+        check = self.firewall_check
+
+        def work():
+            try:
+                result = check(port, address)
+            except Exception as exc:  # noqa: BLE001 - a check must never break Settings
+                from teleprompter import firewall
+                result = firewall.Check(firewall.UNKNOWN, port, detail=str(exc))
+            GLib.idle_add(self._show_firewall, generation, result)
+
+        threading.Thread(target=work, name="firewall-check", daemon=True).start()
+
+    def _show_firewall(self, generation: int, result) -> bool:
+        from teleprompter import firewall
+
+        if generation != self._firewall_generation:
+            return False  # a newer check (other port/network) is on its way
+        self.firewall_result = result
+        port, zone = result.port, result.zone
+        if result.state == firewall.OPEN:
+            icon, title = "emblem-ok-symbolic", "The firewall lets your network connect"
+            if result.backend == "firewalld":
+                subtitle = f"firewalld (zone “{zone}”) allows port {port}"
+            elif result.backend == "ufw":
+                subtitle = "ufw, the firewall, is turned off"
+            else:
+                subtitle = "No firewall found"
+        elif result.state == firewall.BLOCKED:
+            icon, title = "dialog-warning-symbolic", "The firewall blocks the phone remote"
+            subtitle = (f"Your firewall (zone “{zone}”) rejects connections to port {port}, so the "
+                        "link won't open on your phone.")
+        elif result.state == firewall.MAYBE:
+            icon, title = "dialog-warning-symbolic", "The firewall (ufw) may block the phone remote"
+            subtitle = ("Teleprompter can't check ufw from inside its sandbox. ufw is off by default; "
+                        "if you've turned it on, it blocks the link."
+                        if firewall.in_flatpak() else
+                        "ufw is on, and its rules can't be read without root. If the link doesn't "
+                        "open on your phone, allow the port.")
+        else:
+            icon, title = "dialog-question-symbolic", "Couldn't check the firewall"
+            subtitle = f"{result.detail[:1].upper()}{result.detail[1:]}" if result.detail else ""
+        self.firewall_icon.set_from_icon_name(icon)
+        self.firewall_row.set_title(title)
+        self.firewall_row.set_subtitle(subtitle)
+
+        needs_fix = result.state in (firewall.BLOCKED, firewall.MAYBE) and bool(result.fix_argvs())
+        self.firewall_command_row.set_visible(needs_fix)
+        if needs_fix:
+            can_fix = firewall.can_fix_here(result)
+            where = f" from your local network ({result.subnet})" if result.subnet else ""
+            how = ("Click Fix Now (asks for your password), or run this in a terminal"
+                   if can_fix else
+                   "Run this in a terminal (the app can't change the firewall from its sandbox)"
+                   if firewall.in_flatpak() else "Run this in a terminal")
+            self.firewall_command_row.set_title(result.fix_command)
+            self.firewall_command_row.set_subtitle(
+                f"{how}. It allows port {port} only{where}; run it again if you move to another network.")
+            self.firewall_fix_button.set_visible(can_fix)
+            self.firewall_fix_button.set_sensitive(True)
+        return False
+
+    def _fix_firewall(self) -> None:
+        """Run the fix through pkexec (one password prompt), then check again."""
+        from teleprompter import firewall
+
+        result = self.firewall_result
+        if result is None:
+            return
+        self.firewall_fix_button.set_sensitive(False)
+        try:
+            proc = Gio.Subprocess.new(firewall.pkexec_argv(result),
+                                      Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_PIPE)
+        except GLib.Error as exc:
+            self.firewall_row.set_subtitle(f"Couldn't run pkexec: {exc.message}")
+            self.firewall_fix_button.set_sensitive(True)
+            return
+
+        def done(proc, res):
+            try:
+                _ok, _out, err = proc.communicate_utf8_finish(res)
+            except GLib.Error as exc:
+                err = exc.message
+            status = proc.get_exit_status() if proc.get_if_exited() else -1
+            if status == 0:
+                self._check_firewall()
+                return
+            self.firewall_fix_button.set_sensitive(True)
+            message = ("Cancelled" if status in (126, 127)
+                       else f"Didn't work: {(err or '').strip() or f'exit status {status}'}")
+            self.firewall_row.set_subtitle(message)
+
+        proc.communicate_utf8_async(None, None, done)
 
     def _on_remote_switch(self) -> None:
         if self.remote_switch.get_active():
@@ -388,6 +536,9 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.remote_qr.queue_draw()
         self.remote_links_group.set_visible(enabled and bool(self.remote_urls))
         self.remote_options_group.set_visible(enabled)
+        self.firewall_group.set_visible(enabled and bool(self.remote_urls))
+        if enabled and self.remote_urls:
+            self._check_firewall()
 
     def _copy(self, text: str) -> None:
         self.get_clipboard().set(text)

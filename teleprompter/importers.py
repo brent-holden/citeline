@@ -15,12 +15,14 @@ go wrong (bad zip, bad XML, too much text, no PDF backend) raises ScriptError
 with a message fit to show the user.
 """
 
+import lzma
 import os
 import posixpath
 import re
 import shutil
 import subprocess
 import zipfile
+import zlib
 import xml.etree.ElementTree as ET
 
 from teleprompter.script import Script, ScriptError
@@ -30,6 +32,7 @@ MAX_FILE_BYTES = 200 * 1024 * 1024      # the document file itself
 MAX_MEMBER_BYTES = 64 * 1024 * 1024     # one decompressed XML part
 MAX_TOTAL_BYTES = 256 * 1024 * 1024     # all decompressed parts together
 PDFTOTEXT_TIMEOUT_S = 60
+MAX_SPACES = 64                         # one ODF <text:s text:c="N"/> run of spaces
 
 # Extension -> human-readable kind (used in error messages and file filters)
 DOCUMENT_TYPES = {
@@ -96,7 +99,11 @@ def load_document(path: str) -> Script:
         text = reader(path)
     except ScriptError as exc:
         raise ScriptError(f"{name}: {exc}") from exc
-    except (zipfile.BadZipFile, zipfile.LargeZipFile, EOFError) as exc:
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, EOFError, zlib.error, lzma.LZMAError,
+            NotImplementedError, RuntimeError) as exc:
+        # zlib/lzma: corrupt compressed data; NotImplementedError: unknown
+        # compression method; RuntimeError: an encrypted member, or
+        # (RecursionError) elements nested thousands deep
         raise ScriptError(f"{name}: not a valid {DOCUMENT_TYPES[ext]} (damaged file?)") from exc
     except ET.ParseError as exc:
         raise ScriptError(f"{name}: the {DOCUMENT_TYPES[ext]} is damaged ({exc})") from exc
@@ -132,6 +139,11 @@ class _TextBudget:
 # --- zip / XML helpers -----------------------------------------------------------------------
 
 
+class _NoDoctypeTreeBuilder(ET.TreeBuilder):
+    def doctype(self, name, pubid, system):
+        raise ScriptError("the file contains unsupported XML (DOCTYPE)")
+
+
 class _Package:
     """A zip-based document with bounded, zip-bomb-safe XML reads."""
 
@@ -164,7 +176,11 @@ class _Package:
         # Office XML never has a DTD; refusing one rules out entity expansion.
         if b"<!DOCTYPE" in data[:4096] or b"<!ENTITY" in data:
             raise ScriptError("the file contains unsupported XML (DOCTYPE)")
-        return ET.fromstring(data)
+        # The byte check misses a DTD in UTF-16 or after a long prologue: the
+        # parser itself refuses one as soon as it starts.
+        parser = ET.XMLParser(target=_NoDoctypeTreeBuilder())
+        parser.feed(data)
+        return parser.close()
 
     def rels(self, part: str) -> dict[str, tuple[str, str]]:
         """Relationships of a part: id -> (type, absolute target member)."""
@@ -370,7 +386,12 @@ def _odf_paragraphs(element: ET.Element, skip=()) -> list[str]:
                 elif tag in (f"{_TEXT}p", f"{_TEXT}h"):
                     pending.append(child)
                 elif tag == f"{_TEXT}s":
-                    chunks.append(" " * int(child.get(f"{_TEXT}c", "1") or 1))
+                    try:
+                        count = int(child.get(f"{_TEXT}c", "1") or 1)
+                    except ValueError:
+                        count = 1
+                    # bounded: text:c="2000000000" mustn't allocate gigabytes
+                    chunks.append(" " * min(count, MAX_SPACES))
                 elif tag == f"{_TEXT}tab":
                     chunks.append("\t")
                 elif tag == f"{_TEXT}line-break":

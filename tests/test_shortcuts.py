@@ -276,3 +276,158 @@ def test_private_connection_to_missing_bus_degrades(monkeypatch):
     assert pump_until(lambda: shortcuts.available is not None)
     assert shortcuts.available is False
     shortcuts.close()
+
+
+# --- more portal behaviours -----------------------------------------------------------------------
+
+class QuirkyPortal(FakePortal):
+    """FakePortal with knobs: refuse/err CreateSession, or pick its own request paths (pre-0.9)."""
+
+    def __init__(self, conn, create_response=0, create_error=False, drop_handle=False,
+                 own_paths=False, **kwargs):
+        self.create_response = create_response
+        self.create_error = create_error
+        self.drop_handle = drop_handle
+        self.own_paths = own_paths
+        self._n = 0
+        super().__init__(conn, **kwargs)
+
+    def _respond(self, sender, token, code, results):
+        if not self.own_paths:
+            return super()._respond(sender, token, code, results)
+        self._n += 1
+        path = f"{PORTAL_PATH}/request/legacy/r{self._n}"
+
+        def emit_later():  # after the client has the reply (and its new subscription)
+            self.conn.emit_signal(sender, path, REQUEST_IFACE, "Response",
+                                  GLib.Variant("(ua{sv})", (code, results)))
+            return GLib.SOURCE_REMOVE
+
+        return path, lambda: GLib.timeout_add(100, emit_later)
+
+    def _on_call(self, conn, sender, path, iface, method, params, invocation):
+        if method == "CreateSession" and (self.create_error or self.create_response or self.drop_handle):
+            self.calls.append((method, params.unpack()))
+            if self.create_error:
+                invocation.return_dbus_error("org.freedesktop.portal.Error.Failed", "nope")
+                return
+            options = params.unpack()[0]
+            results = {} if self.drop_handle else {"session_handle": GLib.Variant("s", "/x/y")}
+            req, emit = super()._respond(sender, options["handle_token"], self.create_response, results)
+            invocation.return_value(GLib.Variant("(o)", (req,)))
+            emit()
+            return
+        super()._on_call(conn, sender, path, iface, method, params, invocation)
+
+    def close_session(self):
+        self.conn.emit_signal(self.client, self.session, "org.freedesktop.portal.Session",
+                              "Closed", GLib.Variant("(a{sv})", ({},)))
+
+
+@pytest.mark.parametrize("knob", [{"create_response": 1}, {"create_response": 2},
+                                  {"create_error": True}, {"drop_handle": True}])
+def test_create_session_failures_leave_it_unavailable(bus, knob):
+    portal = QuirkyPortal(connect(bus), **knob)
+    ready = []
+    shortcuts = make_shortcuts(bus, [], on_ready=ready.append)
+    shortcuts.start()
+    assert pump_until(lambda: shortcuts.available is not None)
+    assert shortcuts.available is False
+    assert shortcuts.session_handle is None
+    assert "BindShortcuts" not in [m for m, _ in portal.calls]
+    assert ready == []
+    shortcuts.close()
+    pump_for(50)
+    assert portal.closed == []  # no session to close
+
+
+def test_legacy_portal_with_its_own_request_paths(bus):
+    portal = QuirkyPortal(connect(bus), own_paths=True)
+    events = []
+    shortcuts = make_shortcuts(bus, events)
+    shortcuts.start()
+    assert pump_until(lambda: shortcuts.available is not None)
+    assert shortcuts.available is True
+    portal.activate("restart")
+    assert pump_until(lambda: events == ["restart"])
+    shortcuts.close()
+
+
+def test_portal_closing_the_session_turns_it_off(bus):
+    portal = QuirkyPortal(connect(bus))
+    events = []
+    shortcuts = make_shortcuts(bus, events)
+    shortcuts.start()
+    assert pump_until(lambda: shortcuts.available is True)
+    session = portal.session
+    portal.close_session()
+    assert pump_until(lambda: shortcuts.available is False)
+    assert shortcuts.session_handle is None
+    portal.activate("faster", session=session)  # stale presses are ignored
+    pump_for(100)
+    assert events == []
+    shortcuts.close()
+    pump_for(50)
+    assert portal.closed == []  # already closed by the portal: no Close call
+
+
+def test_on_ready_gets_the_bound_object(bus, portal):
+    ready = []
+    shortcuts = make_shortcuts(bus, [], on_ready=ready.append)
+    shortcuts.start()
+    assert pump_until(lambda: ready)
+    assert ready == [shortcuts] and shortcuts.available is True
+    shortcuts.close()
+    shortcuts.close()  # idempotent
+    assert pump_until(lambda: portal.closed)
+    pump_for(50)
+    assert len(portal.closed) == 1
+
+
+def test_activated_before_close_but_delivered_after_is_dropped(bound):
+    shortcuts, portal, events = bound
+    portal.activate("faster")
+    shortcuts.close()  # the signal is still in flight
+    pump_for(150)
+    assert events == []
+
+
+def test_flatpak_skips_registry(bus, portal, monkeypatch):
+    from teleprompter import shortcuts as module
+    monkeypatch.setattr(module, "in_flatpak", lambda: True)
+    shortcuts = GlobalShortcuts(SHORTCUTS, {}, APP_ID, connection=connect(bus), bus_name=PORTAL_BUS_NAME)
+    assert shortcuts.register is False
+    shortcuts.start()
+    assert pump_until(lambda: shortcuts.available is not None)
+    assert [m for m, _ in portal.calls] == ["CreateSession", "BindShortcuts"]
+    shortcuts.close()
+
+
+def test_private_connection_registers_first_and_is_closed(bus, portal, monkeypatch):
+    """The real path: its own bus connection (Register must be its first portal call), closed on close()."""
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", bus)
+    events = []
+    shortcuts = GlobalShortcuts(SHORTCUTS, {"slower": lambda: events.append("slower")}, APP_ID,
+                                bus_name=PORTAL_BUS_NAME, register=True)
+    shortcuts.start()
+    assert pump_until(lambda: shortcuts.available is not None)
+    assert shortcuts.available is True
+    assert [m for m, _ in portal.calls] == ["Register", "CreateSession", "BindShortcuts"]
+    portal.activate("slower")
+    assert pump_until(lambda: events == ["slower"])
+    conn = shortcuts._conn
+    session = portal.session
+    shortcuts.close()
+    assert conn.is_closed() or pump_until(conn.is_closed)
+    assert pump_until(lambda: portal.closed == [session])  # flushed before closing
+
+
+def test_close_while_connecting_closes_the_new_connection(bus, portal, monkeypatch):
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", bus)
+    shortcuts = GlobalShortcuts(SHORTCUTS, {}, APP_ID, bus_name=PORTAL_BUS_NAME, register=True)
+    shortcuts.start()
+    shortcuts.close()  # before the async connect finishes
+    pump_for(300)
+    assert portal.calls == []
+    assert shortcuts.available is None
+    assert shortcuts._conn is None or shortcuts._conn.is_closed()

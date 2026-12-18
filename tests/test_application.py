@@ -594,3 +594,188 @@ def test_cli_flag_controls_the_running_instance(settings, tmp_path, monkeypatch)
         assert app.dropdown.controller.wpm == start + 10
 
     run_app(settings, steps, unique=True)
+
+
+# --- lifecycle and wiring edge cases --------------------------------------------------------------
+
+@pytest.fixture
+def no_speech_engine(monkeypatch):
+    """toggle-voice on a drop-down the action itself creates: never load a model or open a mic."""
+    from teleprompter.speech import engine
+    monkeypatch.setattr(engine, "engine_available", lambda: "not in tests")
+
+
+@pytest.mark.parametrize("action", ACTIONS)
+def test_every_action_works_before_the_dropdown_exists(settings, action, no_speech_engine):
+    def steps(app):
+        assert app.dropdown is None
+        app.activate_action(action, None)  # a global shortcut / CLI flag as the first thing
+        assert app.dropdown is not None
+        yield 600
+        if action in ("toggle-prompter", "play-pause"):
+            assert app.dropdown.state == "shown"
+        app.activate_action(action, None)  # and again, now that it exists
+        yield 600
+
+    run_app(settings, steps)
+
+
+def test_settings_changes_before_the_dropdown_exists(settings):
+    def steps(app):
+        for key in ("dropdown_width", "default_wpm", "font_size", "scroll_mode", "remote_port",
+                    "remote_token", "global_shortcuts", "no_such_key"):
+            app.settings_changed(key)
+        assert app.dropdown is None  # nothing created just to apply settings
+        assert app.remote is None    # remote still off
+        app.set_speed(200)           # editor slider with no drop-down: no-op
+        app.on_tray_scroll(-120)     # tray scroll with no drop-down: no-op
+        app._sync_tray_menu()        # no tray, no drop-down: no-op
+        assert app.dropdown is None
+        yield 10
+
+    run_app(settings, steps)
+
+
+def test_tray_menu_routes_without_a_dropdown(settings):
+    def steps(app):
+        app.tray = FakeTray()
+        app.editor.set_visible(False)
+        app.on_tray_menu(MENU_PLAY)  # nothing loaded: opens the editor instead of an empty prompter
+        yield 100
+        assert app.dropdown is None and app.editor.get_visible()
+        app.on_tray_menu(4)  # Edit Script…
+        app.on_tray_menu(12345)  # unknown id from the bus: ignored
+        app.on_tray_menu(-1)
+        yield 50
+        assert app.dropdown is None
+
+    run_app(settings, steps)
+
+
+def test_shutdown_closes_tray_and_saves_the_draft(settings, monkeypatch):
+    closed, saved = [], []
+
+    class ClosingTray(FakeTray):
+        def close(self):
+            closed.append(True)
+
+    def steps(app):
+        app.tray = ClosingTray()
+        monkeypatch.setattr(app.editor, "save_draft_now", lambda: saved.append(True) or True)
+        yield 10
+
+    app = run_app(settings, steps)
+    assert closed == [True] and saved == [True]
+    assert app.global_shortcuts is None
+
+
+def test_remote_port_change_moves_the_server(remote_settings):
+    import socket
+
+    def steps(app):
+        remote_settings.set("remote_enabled", True)
+        app.settings_changed("remote_enabled")
+        first = app.remote
+        old_port = first.port
+        # pick a definitely-free port for the new setting
+        probe = socket.socket()
+        probe.bind(("0.0.0.0", 0))
+        new_port = probe.getsockname()[1]
+        probe.close()
+        remote_settings.set("remote_port", new_port)
+        app.settings_changed("remote_port")
+        assert app.remote is not first and not first.running
+        assert app.remote.port == new_port
+        assert _refused(old_port)
+        token = remote_settings.get("remote_token")
+        thread, box = _remote_call(new_port, token, "/state")
+        yield 500
+        assert box["result"][0] == 200
+
+    run_app(remote_settings, steps)
+
+
+def test_remote_without_any_free_port_reports_the_error(remote_settings, monkeypatch):
+    from teleprompter import remote as remote_module
+
+    def no_ports(self):
+        raise OSError("no free port in 8765–8774: [Errno 98] Address already in use")
+
+    monkeypatch.setattr(remote_module.RemoteServer, "start", no_ports)
+    remote_settings.set("remote_enabled", True)
+
+    def steps(app):
+        assert app.remote is None
+        port, error = app.remote_status()
+        assert port is None and "no free port" in error
+        remote_settings.set("remote_enabled", False)
+        app.settings_changed("remote_enabled")
+        assert app.remote_status() == (None, None)  # error cleared when switched off
+        yield 10
+
+    run_app(remote_settings, steps)
+
+
+def test_rapid_toggling_leaks_no_servers_or_sessions(remote_settings, fake_shortcuts):
+    from teleprompter import remote as remote_module
+
+    started = []
+    real_start = remote_module.RemoteServer.start
+
+    def tracking_start(self):
+        started.append(self)
+        return real_start(self)
+
+    def steps(app):
+        remote_module.RemoteServer.start = tracking_start
+        try:
+            for i in range(10):
+                on = i % 2 == 0
+                remote_settings.set("remote_enabled", on)
+                app.settings_changed("remote_enabled")
+                remote_settings.set("global_shortcuts", not on)
+                app.settings_changed("global_shortcuts")
+                app.settings_changed("remote_token")  # re-key mid-flight
+        finally:
+            remote_module.RemoteServer.start = real_start
+        # ended with remote off (i=9) and shortcuts on
+        assert app.remote is None
+        assert all(not s.running for s in started) and len(started) == 5
+        live = [s for s in fake_shortcuts.made if not s.closed]
+        assert live == [app.global_shortcuts]
+        yield 10
+
+    run_app(remote_settings, steps)
+    assert all(s.closed for s in fake_shortcuts.made)
+
+
+def test_remote_request_during_quit_does_not_hang(remote_settings):
+    import threading
+
+    remote_settings.set("remote_enabled", True)
+    threads = []
+
+    def steps(app):
+        app._quit_expected = True
+        port, token = app.remote.port, remote_settings.get("remote_token")
+
+        def request():
+            import urllib.request
+            req = urllib.request.Request(f"http://127.0.0.1:{port}/action", data=b'{"action": "faster"}',
+                                         headers={"X-Teleprompter-Token": token})
+            try:
+                urllib.request.urlopen(req, timeout=10).close()
+            except Exception:  # noqa: BLE001 - a 503 or a reset connection is fine here
+                pass
+
+        thread = threading.Thread(target=request, daemon=True)
+        thread.start()
+        threads.append(thread)
+        app.quit()  # before the main loop gets to the request
+        yield 5000
+        raise AssertionError("quit didn't stop the app")
+
+    app = run_app(remote_settings, steps)
+    assert app.remote is None
+    threads[0].join(8)
+    assert not threads[0].is_alive()  # answered (503) or cut off, never stuck

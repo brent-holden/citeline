@@ -228,3 +228,15 @@ def test_monitor_choice_keeps_an_unplugged_monitor(tmp_path):
     assert d._monitors[d.monitor_drop.get_selected()][0] == "HDMI-9"
     d.monitor_drop.set_selected(0)
     assert store.get("dropdown_monitor") == ""
+
+
+def test_global_shortcuts_switch_saves_and_lists_the_keys(tmp_path):
+    d, store = make_dialog(tmp_path)
+    assert d.global_shortcuts_switch.get_active() is True  # on by default
+    d.global_shortcuts_switch.set_active(False)
+    assert store.get("global_shortcuts") is False
+    from gi.repository import Adw
+
+    row = d.global_shortcuts_switch.get_ancestor(Adw.ActionRow)
+    assert "Ctrl+Alt+Space" in row.get_subtitle()
+    assert "Ctrl+Alt+P" in row.get_subtitle()

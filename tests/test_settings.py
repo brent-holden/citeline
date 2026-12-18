@@ -40,6 +40,7 @@ def test_new_defaults(tmp_path):
     assert s.get("dropdown_offset") == 0
     assert s.get("dropdown_monitor") == ""
     assert s.get("show_time") is True
+    assert s.get("global_shortcuts") is True
 
 
 def test_voice_follow_true_migrates_to_voice_mode(tmp_path):

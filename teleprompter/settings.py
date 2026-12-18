@@ -32,6 +32,8 @@ DEFAULTS: dict = {
     # PulseAudio/PipeWire source name of the microphone; "" = system default
     "microphone": "",
     "highlight_color": "#ffc94d",
+    # System-wide keyboard shortcuts through the desktop portal (shortcuts.py)
+    "global_shortcuts": True,
 }
 
 _GROUP = "Settings"

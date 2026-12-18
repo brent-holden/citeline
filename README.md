@@ -15,6 +15,12 @@ Built with Python, GTK 4 and libadwaita, so it looks at home on GNOME and Fedora
 - **Tray app**: left-click the tray icon to show/hide the prompter, scroll over
   it to change speed, right-click for Show/Hide, Play/Pause, Edit Script, Open
   Script, Settings and Quit. Closing the editor keeps it running in the tray.
+- **System-wide shortcuts**: control the drop-down while another app — your
+  video call — has focus: Ctrl+Alt+P show/hide, Ctrl+Alt+Space play/pause,
+  Ctrl+Alt+Up/Down speed, Ctrl+Alt+Home back to start, Ctrl+Alt+V voice
+  follow. They go through the desktop's GlobalShortcuts portal, so GNOME asks
+  you to confirm (or change) them the first time. Without the portal, bind
+  `teleprompter --play-pause` etc. to keys yourself ([below](#keyboard-and-mouse)).
 - **Drop-down prompter**: a dark panel with rounded corners slides down from
   the top centre of the screen you're using (the monitor under the mouse, or
   one you choose) and stays above other windows. Drag the ⠿ handle in its
@@ -197,6 +203,33 @@ in-window (fullscreen) prompter.
 | Ctrl+Enter (editor)    | Start                         | Start                         |
 | Tray: left-click       | Show / hide                   | —                             |
 | Tray: scroll           | Speed ±10 wpm                 | —                             |
+| Ctrl+Alt+P (system-wide)     | Show / hide             | —                             |
+| Ctrl+Alt+Space (system-wide) | Play / pause (slides down if hidden) | —              |
+| Ctrl+Alt+Up / Down (system-wide) | Speed ±10 wpm       | —                             |
+| Ctrl+Alt+Home (system-wide)  | Back to the start       | —                             |
+| Ctrl+Alt+V (system-wide)     | Voice follow on / off   | —                             |
+
+The **system-wide** shortcuts work whichever app has focus (they act on the
+drop-down, creating it if needed). They're registered with the desktop's
+GlobalShortcuts portal (GNOME 48+, KDE Plasma): the first time, your desktop
+shows them for you to confirm or assign other keys. Turn them off in
+*Settings → Behavior → System-wide shortcuts*.
+
+**No portal?** The same controls are command-line flags that act on the
+running Teleprompter, so you can bind them in *GNOME Settings → Keyboard →
+View and Customize Shortcuts → Custom Shortcuts*:
+
+| Command                       | Does                                   |
+|-------------------------------|----------------------------------------|
+| `teleprompter --toggle`       | Show / hide the prompter               |
+| `teleprompter --play-pause`   | Play / pause (slides down if hidden)   |
+| `teleprompter --faster`       | Speed +10 wpm                          |
+| `teleprompter --slower`       | Speed −10 wpm                          |
+| `teleprompter --restart`      | Back to the start                      |
+| `teleprompter --toggle-voice` | Voice follow on / off                  |
+
+If Teleprompter isn't running, these start it (opening the editor). In the
+Flatpak, use `flatpak run io.github.brent_holden.Teleprompter --play-pause`.
 
 The drop-down's controls (move handle, back to start, slower, play/pause,
 faster, voice follow, hide)
@@ -215,6 +248,7 @@ Via the gear button in the header bar (written to
   (default: the one under the pointer) and its sideways offset; time left
   and pace on/off
 - 3-second countdown on/off
+- System-wide shortcuts on/off (default on; see [Keyboard and mouse](#keyboard-and-mouse))
 - Default speed in words per minute (same value as the editor's Speed slider)
 - Scrolling: fixed speed, while I talk, or follow my words (same as the
   editor's choice)
@@ -236,7 +270,8 @@ is fully unit-tested headless; real speech recognition is tested on the
 model's recorded sample clips (needs `sherpa-onnx` and the model under
 `~/.cache/teleprompter/test-models/` or `$TELEPROMPTER_TEST_MODELS`, else
 those tests skip); the tray's D-Bus
-protocol is tested on a private bus (`Gio.TestDBus`, needs `dbus-daemon`); GTK-dependent tests skip automatically without a
+protocol and the global shortcuts (against a fake GlobalShortcuts portal) are
+tested on private buses (needs `dbus-daemon`); GTK-dependent tests skip automatically without a
 display (run them headless with `xvfb-run -a python3 -m pytest`). The
 `PromptView` tests render real frames and check where the text lands —
 padding, margins, scrolling and every flip mode.

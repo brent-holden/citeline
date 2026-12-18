@@ -7,6 +7,7 @@ gi.require_version("Adw", "1")
 
 from gi.repository import Adw, Gdk, GLib, Gtk  # noqa: E402
 
+from teleprompter import library  # noqa: E402
 from teleprompter import session as modes  # noqa: E402
 from teleprompter import voice_follow  # noqa: E402
 from teleprompter.dropdown import rgba, voice_text  # noqa: E402
@@ -19,6 +20,7 @@ from teleprompter.settings_dialog import SettingsDialog  # noqa: E402
 
 WPM_STEP = 10
 CONTROLS_HIDE_DELAY_S = 3.0
+DRAFT_SAVE_DELAY_MS = 1000
 TIME_REFRESH_MS = 500
 
 
@@ -41,6 +43,8 @@ class MainWindow(Adw.ApplicationWindow):
         self.session: PromptSession | None = None
         self.countdown_active: bool = False
         self._time_source: int | None = None
+        self._draft_source: int | None = None
+        self._draft_restored = False
         self._hide_source: int | None = None
         self.control_revealer: Gtk.Revealer | None = None
         self.flip_h_button: Gtk.ToggleButton | None = None
@@ -79,6 +83,17 @@ class MainWindow(Adw.ApplicationWindow):
         open_button.set_tooltip_text("Open a script file")
         open_button.connect("clicked", self._on_open_clicked)
         bar.pack_start(open_button)
+
+        self.recent_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        self.recent_list.add_css_class("navigation-sidebar")
+        self.recent_list.connect("row-activated", self._on_recent_activated)
+        recent_popover = Gtk.Popover(child=self.recent_list)
+        recent_popover.connect("show", lambda *_: self.refresh_recent())
+        self.recent_button = Gtk.MenuButton(icon_name="document-open-recent-symbolic",
+                                            popover=recent_popover)
+        self.recent_button.set_tooltip_text("Open a recent script")
+        bar.pack_start(self.recent_button)
+        self.refresh_recent()
 
         self.header_title = Adw.WindowTitle(title="Teleprompter", subtitle="")
         bar.set_title_widget(self.header_title)
@@ -137,6 +152,14 @@ class MainWindow(Adw.ApplicationWindow):
         box.append(label)
 
         self.editor_buffer = Gtk.TextBuffer()
+        if not self._draft_restored:
+            # Pick up where you left off (the editor autosaves).
+            self._draft_restored = True
+            self.editor_buffer.set_text(library.load_draft())
+        elif getattr(self, "_editor_text", ""):
+            self.editor_buffer.set_text(self._editor_text)
+        self._editor_text = self.editor_text()
+        self.editor_buffer.connect("changed", lambda *_: self._schedule_draft_save())
         scrolled = Gtk.ScrolledWindow(hexpand=True, vexpand=True)
         self.editor_view = Gtk.TextView(buffer=self.editor_buffer)
         self.editor_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
@@ -248,6 +271,64 @@ class MainWindow(Adw.ApplicationWindow):
         """Move the editor slider to match a speed changed elsewhere."""
         if getattr(self, "editor_speed", None) is not None and round(self.editor_speed.get_value()) != round(wpm):
             self.editor_speed.set_value(wpm)
+
+    def editor_text(self) -> str:
+        buf = self.editor_buffer
+        return buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False)
+
+    def _schedule_draft_save(self) -> None:
+        self._editor_text = self.editor_text()
+        if self._draft_source is not None:
+            GLib.source_remove(self._draft_source)
+        self._draft_source = GLib.timeout_add(DRAFT_SAVE_DELAY_MS, self.save_draft_now)
+
+    def save_draft_now(self) -> bool:
+        if self._draft_source is not None:
+            GLib.source_remove(self._draft_source)
+            self._draft_source = None
+        if hasattr(self, "_editor_text"):  # the editor was shown
+            library.save_draft(self._editor_text)
+        return GLib.SOURCE_REMOVE
+
+    # --- recent scripts -----------------------------------------------------------------
+
+    def refresh_recent(self) -> None:
+        self.recent_list.remove_all()
+        paths = library.recent_files()
+        home = GLib.get_home_dir()
+        for path in paths:
+            folder = GLib.path_get_dirname(path)
+            if folder.startswith(home):
+                folder = "~" + folder[len(home):]
+            row = Adw.ActionRow(title=GLib.markup_escape_text(GLib.path_get_basename(path)),
+                                subtitle=GLib.markup_escape_text(folder), activatable=True)
+            row.path = path
+            self.recent_list.append(row)
+        if not paths:
+            empty = Gtk.Label(label="No recent scripts", margin_top=12, margin_bottom=12,
+                              margin_start=12, margin_end=12)
+            empty.add_css_class("dim-label")
+            self.recent_list.append(empty)
+        self.recent_button.set_sensitive(True)
+
+    def _on_recent_activated(self, _listbox, row) -> None:
+        path = getattr(row, "path", None)
+        if path is None:
+            return
+        self.recent_button.get_popover().popdown()
+        self.open_path(path)
+
+    def open_path(self, path: str) -> bool:
+        """Load a script file (and remember it); False with an alert if it can't be read."""
+        try:
+            script = Script.from_file(path)
+        except ScriptError as exc:
+            library.remove_recent(path)
+            Gtk.AlertDialog(message=str(exc)).show(self)
+            return False
+        library.add_recent(path)
+        self.set_script(script)
+        return True
 
     def _schedule_settings_save(self) -> None:
         # Dragging fires many value-changed signals; write the file once it settles.
@@ -664,10 +745,4 @@ class MainWindow(Adw.ApplicationWindow):
             file = dialog.open_finish(result)
         except GLib.Error:
             return  # cancelled
-        try:
-            script = Script.from_file(file.get_path())
-        except ScriptError as exc:
-            alert = Gtk.AlertDialog(message=str(exc))
-            alert.show(self)
-            return
-        self.set_script(script)
+        self.open_path(file.get_path())

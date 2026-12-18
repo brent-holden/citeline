@@ -46,7 +46,9 @@ Built with Python, GTK 4 and libadwaita, so it looks at home on GNOME and Fedora
 - **Typography** — font family, size, line spacing, text color — on an
   always-dark background regardless of desktop theme, persisted between runs
   along with speed and flip settings
-- Paste a script into the editor, or open `.txt` / `.md` files
+- Paste a script into the editor, or open `.txt` / `.md` files. The editor
+  **autosaves** (`~/.local/share/teleprompter/draft.txt`) and brings your
+  text back next time; the 🕘 button lists **recently opened scripts**
 
 ## Install
 

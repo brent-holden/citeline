@@ -71,6 +71,8 @@ class Application(Adw.Application):
             editor.set_script(script)
 
     def do_shutdown(self) -> None:
+        if self.editor is not None:
+            self.editor.save_draft_now()  # don't lose the last second of typing
         if self.tray is not None:
             self.tray.close()
         Adw.Application.do_shutdown(self)

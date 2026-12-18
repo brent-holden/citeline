@@ -115,8 +115,9 @@ def test_stop_while_loading_keeps_the_model_but_stays_off():
     listener.stop()
     assert not listener.listening
     gate.set()
-    assert pump_until(lambda: made, timeout_ms=5000)
-    pump_for(100)
+    # the loaded model reaches the main loop a little after the factory returns
+    assert pump_until(lambda: listener._recognizer is not None, timeout_ms=5000)
+    pump_for(50)
     assert not listener.listening and got["ready"] == 0 and listener._pipeline is None
     # starting again reuses the loaded model straight away
     listener.start()

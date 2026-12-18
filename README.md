@@ -150,7 +150,7 @@ flatpak install --user citeline io.github.brent_holden.Citeline
 The repository is signed with the key in
 [`packaging/flatpak/citeline-repo.gpg`](packaging/flatpak/citeline-repo.gpg).
 Each [release](https://github.com/brent-holden/citeline/releases) also
-has a single-file bundle (`flatpak install --user citeline-0.7.0.flatpak`),
+has a single-file bundle (`flatpak install --user citeline-0.7.1.flatpak`),
 which doesn't update itself, and `SHA256SUMS` for every download.
 
 The Flatpak keeps its files under `~/.var/app/io.github.brent_holden.Citeline/`
@@ -168,15 +168,15 @@ change the firewall.
 ### Fedora (RPM from the release)
 
 ```bash
-sudo dnf install https://github.com/brent-holden/citeline/releases/latest/download/citeline-0.7.0-1.fc45.noarch.rpm
+sudo dnf install https://github.com/brent-holden/citeline/releases/latest/download/citeline-0.7.1-1.fc45.noarch.rpm
 python3 -m pip install --user sherpa-onnx   # for voice follow (not packaged in Fedora)
 ```
 
 ### Ubuntu/Debian (.deb)
 
 ```bash
-wget https://github.com/brent-holden/citeline/releases/latest/download/citeline_0.7.0-1_all.deb
-sudo apt install ./citeline_0.7.0-1_all.deb
+wget https://github.com/brent-holden/citeline/releases/latest/download/citeline_0.7.1-1_all.deb
+sudo apt install ./citeline_0.7.1-1_all.deb
 python3 -m pip install --user --break-system-packages sherpa-onnx   # for voice follow
 ```
 

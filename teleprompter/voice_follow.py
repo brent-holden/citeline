@@ -5,6 +5,9 @@ Ties together the matcher (where in the script you are), the listener
 position. Languages and models: see speech/model.py.
 """
 
+import logging
+import os
+
 from gi.repository import GLib
 
 from teleprompter.scroll_controller import approach
@@ -19,9 +22,9 @@ FOLLOW_RATE = 6.0  # how briskly the scroll catches up with your voice (per seco
 SILENCE_WARN_US = 6_000_000   # warn when the mic has heard nothing for this long
 MISMATCH_WORDS = 8            # this many recognised words without progress -> hint
 
+SILENT_LEVEL = 0.12           # ~ -53 dBFS: below this the mic is hearing nothing
 HEARD_NOTHING = ("Not hearing anything from {mic}. Check it isn't muted, or pick another "
                  "microphone in Settings → Voice follow.")
-SWITCHED = "Switched to {mic} — it can hear you."
 NOT_MATCHING = ("I can hear you, but the words don't match the script. Is the language "
                 "right? (Settings → Voice follow → Language)")
 
@@ -43,14 +46,29 @@ def _default_resolver(setting):
         return "pulsesrc", None
 
 
-def _default_scout(mic_id, on_level):
-    from teleprompter.speech.microphones import LevelMeter
-    return LevelMeter(mic_id, on_level)
+def _voice_log() -> logging.Logger:
+    """Local diagnostics for "it didn't hear me": ~/.cache/teleprompter/voice.log.
+
+    Records which microphone and model were used, levels and errors — never
+    audio. Transcripts are only logged with TELEPROMPTER_DEBUG=1.
+    """
+    log = logging.getLogger("teleprompter.voice")
+    if not log.handlers:
+        from logging.handlers import RotatingFileHandler
+        path = os.path.join(GLib.get_user_cache_dir(), "teleprompter", "voice.log")
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            handler = RotatingFileHandler(path, maxBytes=200_000, backupCount=1)
+        except OSError:
+            handler = logging.NullHandler()
+        handler.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
+        log.addHandler(handler)
+        log.setLevel(logging.DEBUG if os.environ.get("TELEPROMPTER_DEBUG") else logging.INFO)
+        log.propagate = False
+    return log
 
 
-def _source_for(mic_id):
-    from teleprompter.speech.microphones import source_description
-    return source_description(mic_id)
+log = _voice_log()
 
 
 def _default_engine_check():
@@ -69,8 +87,7 @@ class VoiceFollow:
     def __init__(self, prompt_view, controller, on_status=None, language: str = "en", model_id: str = "",
                  listener_factory=_default_listener, engine_check=_default_engine_check,
                  microphone: str = "", source_resolver=_default_resolver,
-                 scout_factory=_default_scout, on_level=None,
-                 clock=GLib.get_monotonic_time) -> None:
+                 on_level=None, clock=GLib.get_monotonic_time) -> None:
         self.view = prompt_view
         self.controller = controller
         self.on_status = on_status
@@ -79,14 +96,11 @@ class VoiceFollow:
         self._listener_factory = listener_factory
         self._engine_check = engine_check
         self._resolve = source_resolver
-        self.microphone = microphone  # setting: "" auto, "@default", or a source name
+        self.microphone = microphone  # setting: "" = system default, or a source name
         self.on_level = on_level      # callback(0..1) for a live input meter
-        self._scout_factory = scout_factory
         self._clock = clock
-        self._choice = None           # microphones.Choice for this listening session
         self.active_mic = None        # Microphone being listened to (None if unknown)
-        self._scouts = {}             # mic id -> LevelMeter on the other mics
-        self._autoswitch = None
+        self._loudest = 0.0           # peak level this session, for the log
         self._last_heard_us = 0
         self._warned_silence = False
         self._utterance_words = 0
@@ -141,11 +155,12 @@ class VoiceFollow:
             choice = None
         else:
             source, notice = choice.source, choice.notice
-        self._choice = choice
         self.active_mic = choice.mic if choice is not None else None
         self._notice = notice
         self._listener.source = source
         self._reset_monitoring()
+        log.info("start: model=%s language=%s mic=%s source=%s",
+                 self.spec.id, self.language, self._mic_name(), source)
         self._set(LOADING)
         self._listener.start()  # calls on_ready -> LISTENING once audio flows
 
@@ -171,8 +186,10 @@ class VoiceFollow:
             self.start()
 
     def stop(self) -> None:
+        if self._want_listen:
+            log.info("stop: loudest level %.2f, %d/%d words followed",
+                     self._loudest, self.matcher.position, len(self.matcher.words))
         self._want_listen = False
-        self._stop_scouts()
         if self._listener is not None:
             self._listener.stop()
         if self.state in (LISTENING, LOADING):
@@ -229,6 +246,7 @@ class VoiceFollow:
 
     def _on_transcript(self, text: str) -> None:
         before = self.matcher.position
+        log.debug("heard: %s", text)
         if self.matcher.feed(text) != before:
             self._update_view()
         # Hearing words that never match usually means the wrong language.
@@ -237,6 +255,7 @@ class VoiceFollow:
         if (not self._warned_mismatch and self._utterance_words >= MISMATCH_WORDS
                 and self.matcher.position == self._utterance_start_pos):
             self._warned_mismatch = True
+            log.info("words not matching the script (language %s?)", self.language)
             self._set(LISTENING, NOT_MATCHING)
 
     # --- microphone monitoring ---------------------------------------------------------
@@ -245,10 +264,8 @@ class VoiceFollow:
         return self.active_mic.name if self.active_mic is not None else "the microphone"
 
     def _reset_monitoring(self) -> None:
-        from teleprompter.speech.microphones import AutoSwitch
-        self._stop_scouts()
-        self._autoswitch = AutoSwitch()
         self._last_heard_us = self._clock()
+        self._loudest = 0.0
         self._warned_silence = False
         self._warned_mismatch = False
         self._utterance_words = 0
@@ -256,62 +273,29 @@ class VoiceFollow:
 
     def _on_ready(self) -> None:
         self._last_heard_us = self._clock()
+        log.info("listening (audio flowing)")
         self._set(LISTENING, self._notice or "")
-        self._start_scouts()
-
-    def _start_scouts(self) -> None:
-        choice = self._choice
-        if choice is None or not choice.auto:
-            return
-        active = self.active_mic.id if self.active_mic is not None else None
-        for mic in choice.candidates:
-            if mic.id != active and mic.id not in self._scouts:
-                scout = self._scout_factory(mic.id, lambda level, m=mic.id: self._on_scout_level(m, level))
-                self._scouts[mic.id] = scout
-                scout.start()
-
-    def _stop_scouts(self) -> None:
-        for scout in self._scouts.values():
-            scout.stop()
-        self._scouts = {}
 
     def _on_active_level(self, level: float) -> None:
         if self.on_level:
             self.on_level(level)
-        if not self._want_listen or self._autoswitch is None:
+        if not self._want_listen:
             return
         now = self._clock()
-        active = self.active_mic.id if self.active_mic is not None else ""
-        self._autoswitch.update(active, level, now)
-        if level >= self._autoswitch.SILENT:
+        if level > self._loudest:
+            if self._loudest < SILENT_LEVEL <= level:
+                log.info("first sound heard (level %.2f)", level)
+            self._loudest = level
+        if level >= SILENT_LEVEL:
             self._last_heard_us = now
             self._warned_silence = False
-            return
-        better = self._autoswitch.pick(active, now) if self._scouts else None
-        if better is not None:
-            self._switch_to(better)
         elif not self._warned_silence and now - self._last_heard_us >= SILENCE_WARN_US:
             self._warned_silence = True
+            log.info("silent for %.0f s on %s", SILENCE_WARN_US / 1e6, self._mic_name())
             self._set(LISTENING, HEARD_NOTHING.format(mic=self._mic_name()))
 
-    def _on_scout_level(self, mic_id: str, level: float) -> None:
-        if self._autoswitch is not None:
-            self._autoswitch.update(mic_id, level, self._clock())
-
-    def _switch_to(self, mic_id: str) -> None:
-        mic = next((m for m in self._choice.candidates if m.id == mic_id), None)
-        if mic is None or self._listener is None:
-            return
-        self._stop_scouts()
-        self._listener.stop()
-        self.active_mic = mic
-        self._listener.source = _source_for(mic.id)
-        self._autoswitch.forget()
-        self._last_heard_us = self._clock()
-        self._notice = SWITCHED.format(mic=mic.name)
-        self._listener.start()  # -> _on_ready: shows the notice, restarts scouts
-
     def _on_listener_error(self, message: str) -> None:
+        log.info("error: %s", message)
         self._want_listen = False
         self._set(ERROR, message)
 

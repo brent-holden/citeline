@@ -10,6 +10,8 @@ languages.
 
 Built with Python, GTK 4 and libadwaita, so it looks at home on GNOME and Fedora.
 
+![The drop-down prompter following the speaker's voice: the words already read are dimmed and the next ones sit on the reading line](data/screenshots/dropdown.png)
+
 > **Formerly Teleprompter.** Up to 0.6 this app was called *Teleprompter*
 > (app ID `io.github.brent_holden.Teleprompter`, command `teleprompter`).
 > RPM, .deb and source installs move their settings, scripts and speech
@@ -25,6 +27,8 @@ Built with Python, GTK 4 and libadwaita, so it looks at home on GNOME and Fedora
 > ```
 
 ## Features
+
+<img src="data/screenshots/editor.png" alt="The editor window with a script pasted in, the scrolling mode buttons and the speed slider" width="610">
 
 - **Tray app**: left-click the tray icon to show/hide the prompter, scroll over
   it to change speed, right-click for Show/Hide, Play/Pause, Edit Script, Open
@@ -426,6 +430,8 @@ instead of `--add-rich-rule` (firewalld), or
 
 ## Keyboard and mouse
 
+<img src="data/screenshots/shortcuts.png" alt="The Keyboard Shortcuts dialog listing the editor, prompter and system-wide keys" width="420">
+
 | Input                  | Drop-down prompter            | In-window prompter            |
 |------------------------|-------------------------------|-------------------------------|
 | Space                  | Play / pause (with voice follow: start / stop listening) | Play / pause |
@@ -491,6 +497,8 @@ Resuming mid-script doesn't repeat the countdown.
 
 ## Settings
 
+<img src="data/screenshots/settings.png" alt="The Settings dialog: typography, prompter placement and behaviour switches" width="420">
+
 Via *Settings* in the editor's main menu (☰ in the header bar, or Ctrl+,),
 or the tray menu (written to `~/.config/citeline/settings.ini`):
 
@@ -536,6 +544,11 @@ usable meanwhile. The image ([`scripts/Containerfile.test`](scripts/Containerfil
 the same Fedora packages as CI) is built on first use and rebuilt when that
 file changes. Plain `pytest` refuses to run inside a desktop session (set
 `CITELINE_TESTS_ON_DESKTOP=1` to override).
+
+`scripts/screenshots.sh` re-renders the pictures in
+[`data/screenshots/`](data/screenshots/) (this README and the AppStream
+metainfo) in the same container: the real editor, drop-down and dialogs, in
+GNOME's dark style and Adwaita fonts, at 2x. Run it after changing the UI.
 
 The core logic (`Script` and its Markdown conversion, `ScrollController`, `Countdown`, `SettingsStore`,
 `PromptSession` — modes, countdown, time left and pace — drop-down placement, the speech-to-script matcher and model installer,

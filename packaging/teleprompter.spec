@@ -31,8 +31,11 @@ Requires:       gobject-introspection
 Requires:       libX11
 # Shows the tray icon on GNOME (KDE has tray support built in)
 Recommends:     gnome-shell-extension-appindicator
-# Voice follow: microphone capture via GStreamer. The
-# recogniser itself (sherpa-onnx) isn't packaged for Fedora; see README.
+# Voice follow: the recogniser (sherpa-onnx) isn't in Fedora; the COPR
+# project brent-holden/teleprompter ships it (x86_64 only, so this stays
+# a weak dep and the package stays noarch). Otherwise pip; see README.
+Recommends:     python3-sherpa-onnx
+# Microphone capture via GStreamer
 Recommends:     gstreamer1-plugins-base
 Recommends:     gstreamer1-plugins-good
 Recommends:     pipewire-pulseaudio

@@ -1,0 +1,86 @@
+# Pushing a v* tag asks COPR (brent-holden/teleprompter) to build the
+# teleprompter package from that tag, and python3-sherpa-onnx too when its
+# spec changed since the previous tag. COPR checks the tag out itself and
+# runs .copr/Makefile ("make srpm" method). See docs/copr.md.
+#
+# Needs the COPR_CONFIG repository secret (the contents of ~/.config/copr);
+# without it the job is skipped with a notice.
+name: COPR
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Tag or commit for COPR to build"
+        required: true
+        default: main
+      sherpa:
+        description: "Also rebuild python3-sherpa-onnx"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  COPR_PROJECT: brent-holden/teleprompter
+
+jobs:
+  copr:
+    runs-on: ubuntu-latest
+    env:
+      COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
+      REF: ${{ inputs.ref || github.ref_name }}
+    steps:
+      - name: Skip without COPR credentials
+        if: env.COPR_CONFIG == ''
+        run: echo "::notice::COPR_CONFIG secret not set; skipping COPR builds (see docs/copr.md)"
+
+      - uses: actions/checkout@v6
+        if: env.COPR_CONFIG != ''
+        with:
+          ref: ${{ env.REF }}
+          fetch-depth: 0
+
+      - name: Install copr-cli
+        if: env.COPR_CONFIG != ''
+        run: |
+          python3 -m pip install --user copr-cli
+          mkdir -p ~/.config
+          printf '%s\n' "$COPR_CONFIG" > ~/.config/copr
+          chmod 600 ~/.config/copr
+
+      - name: Decide what to build
+        if: env.COPR_CONFIG != ''
+        id: what
+        run: |
+          sherpa=false
+          if [ "${{ inputs.sherpa }}" = "true" ]; then
+            sherpa=true
+          else
+            prev=$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || true)
+            if [ -z "$prev" ] || ! git diff --quiet "$prev" HEAD -- packaging/copr/; then
+              sherpa=true
+            fi
+          fi
+          echo "sherpa=$sherpa" >> "$GITHUB_OUTPUT"
+          echo "Rebuild python3-sherpa-onnx: $sherpa"
+
+      - name: Build python3-sherpa-onnx in COPR
+        if: env.COPR_CONFIG != '' && steps.what.outputs.sherpa == 'true'
+        run: |
+          copr-cli buildscm "$COPR_PROJECT" \
+            --clone-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" \
+            --commit "$REF" --method make_srpm \
+            --spec packaging/copr/python3-sherpa-onnx.spec
+
+      - name: Build teleprompter in COPR
+        if: env.COPR_CONFIG != ''
+        run: |
+          copr-cli buildscm "$COPR_PROJECT" \
+            --clone-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" \
+            --commit "$REF" --method make_srpm \
+            --spec packaging/teleprompter.spec

@@ -110,6 +110,7 @@ appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/%{app_id}.meta
   local network only
 - System-wide shortcuts are set up from Settings instead of at every start
 - About window; Settings uses standard switch rows
+- Interface ready for translation (gettext; po/citeline.pot)
 - Countdown follows the clock; window casts at fractional scales show the
   whole window
 

@@ -1,6 +1,8 @@
-"""Script model: plain text of a prompter script plus its word count."""
+"""Script model: text of a prompter script, its display form and word count."""
 
 import os
+
+from teleprompter import markup
 
 
 class ScriptError(Exception):
@@ -15,9 +17,18 @@ class Script:
         self.name = name
 
     @property
+    def display(self) -> markup.Rendered:
+        """The text as shown: markup removed, with formatting spans and sections."""
+        return markup.render(self.text)
+
+    @property
+    def sections(self) -> list:
+        return self.display.sections
+
+    @property
     def word_count(self) -> int:
-        """Number of whitespace-separated tokens in the text."""
-        return len(self.text.split())
+        """Words to be read aloud: no markup characters, [cues] or bare symbols."""
+        return markup.word_count(self.text)
 
     @classmethod
     def from_file(cls, path: str) -> "Script":

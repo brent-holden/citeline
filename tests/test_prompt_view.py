@@ -134,3 +134,104 @@ def test_fraction_clamped():
     text_bounds(view)
     assert view.fraction_from_y(-50.0) == 0.0
     assert view.fraction_from_y(1e9) == 1.0
+
+
+# --- markdown formatting, cue chips, sections ---------------------------------------------
+
+def nodes_of(node, kind):
+    found = []
+
+    def walk(n):
+        if isinstance(n, kind):
+            found.append(n)
+        if isinstance(n, Gsk.ContainerNode):
+            for i in range(n.get_n_children()):
+                walk(n.get_child(i))
+        elif hasattr(n, "get_child"):
+            walk(n.get_child())
+
+    walk(node)
+    return found
+
+
+def test_plain_text_has_no_formatting():
+    view, _ = make_view("one two three\nfour - five * six")
+    render_root(view)
+    assert view._layout.get_text() == "one two three\nfour - five * six"
+    assert view._layout.get_attributes() is None
+    assert nodes_of(render_root(view), Gsk.RoundedClipNode) == []
+
+
+def test_markup_characters_are_hidden():
+    view, _ = make_view("# Title\n**bold** and *it* [pause]\n- item")
+    render_root(view)
+    text = view._layout.get_text()
+    assert "*" not in text and "#" not in text and "[" not in text
+    assert text.startswith("Title\nbold and it")
+    assert "• item" in text
+    assert view._layout.get_attributes() is not None
+
+
+def test_cues_draw_rounded_chips():
+    view, _ = make_view("Hello [pause] world [take a breath] end")
+    root = render_root(view)
+    chips = nodes_of(root, Gsk.RoundedClipNode)
+    assert len(chips) == 2
+    # each chip sits behind its (dimmed, smaller) label, inside the text column
+    runs = [t.get_bounds() for t in nodes_of(root, Gsk.TextNode)]
+    for chip in chips:
+        b = chip.get_bounds()
+        assert MARGIN_FRACTION * W <= b.origin.x and b.origin.x + b.size.width <= W
+        assert b.origin.y >= PAD_FRACTION * H - 10
+        assert any(b.contains_rect(r) for r in runs), "no text run inside the chip"
+
+
+def test_cue_text_is_smaller_than_body_text():
+    plain, _ = make_view("Hello pause world")
+    cued, _ = make_view("Hello [pause] world")
+    _x, _y, w_plain, _h = text_bounds(plain)
+    _x, _y, w_cued, _h = text_bounds(cued)
+    assert w_cued < w_plain + 40   # "pause" at 60% (plus chip padding) instead of full size
+
+
+def test_headings_are_taller():
+    plain, _ = make_view("Title\nbody")
+    heading, _ = make_view("# Title\nbody")
+    _x, _y, _w, h_plain = text_bounds(plain)
+    _x, _y, _w, h_heading = text_bounds(heading)
+    assert h_heading > h_plain + 5
+
+
+SECTIONS_TEXT = ("# One\n" + "alpha " * 60 + "\n## Two\n" + "beta " * 60
+                 + "\n# Three\n" + "gamma " * 60)
+
+
+def test_section_fractions_follow_layout():
+    view, ctrl = make_view(SECTIONS_TEXT)
+    render_root(view)
+    assert [s.title for s in view.sections] == ["One", "Two", "Three"]
+    fractions = [view.section_fraction(i) for i in range(3)]
+    assert fractions[0] == 0.0 and 0 < fractions[1] < fractions[2] < 1
+    # the fraction puts the heading's line at the reading line
+    top = view.line_top_px(view.sections[2].byte)
+    assert fractions[2] * ctrl._total_height_px == pytest.approx(top)
+
+
+def test_section_at_next_and_previous():
+    view, _ = make_view(SECTIONS_TEXT)
+    render_root(view)
+    f = [view.section_fraction(i) for i in range(3)]
+    assert view.section_at(0.0, +1) == 1
+    assert view.section_at(f[1], +1) == 2
+    assert view.section_at(f[2], +1) is None
+    assert view.section_at(f[2], -1) == 1               # at a heading: the one before
+    assert view.section_at((f[1] + f[2]) / 2, -1) == 1  # inside: its own start
+    assert view.section_at(0.0, -1) is None
+
+
+def test_new_script_relayouts():
+    view, _ = make_view("one two")
+    render_root(view)
+    view.script = Script("**three** four")
+    render_root(view)
+    assert view._layout.get_text() == "three four"

@@ -46,6 +46,13 @@ Built with Python, GTK 4 and libadwaita, so it looks at home on GNOME and Fedora
 - **Typography** — font family, size, line spacing, text color — on an
   always-dark background regardless of desktop theme, persisted between runs
   along with speed and flip settings
+- **Markdown scripts**: `**bold**`, `*italic*` and `# headings` show as
+  formatting (the markup characters are hidden), `- ` items as bullets, and
+  stage cues like `[pause]` or `[take a breath]` as small chips that voice
+  follow never waits for. See [Writing scripts](#writing-scripts).
+- **Sections**: headings split the script into sections — jump to one from
+  the *Sections* (list) button in the prompter's controls, or step through them
+  with PageDown / PageUp
 - Paste a script into the editor, or open `.txt` / `.md` files
 
 ## Install
@@ -111,6 +118,34 @@ teleprompter                     # opens the editor to paste a script
 ```
 
 `TELEPROMPTER_DEMO=1 teleprompter` drops down a built-in sample script.
+
+## Writing scripts
+
+Scripts are plain text with a little Markdown:
+
+```markdown
+# Opening
+**Good morning** everyone, and *thanks* for joining. [smile]
+
+## The plan
+- what we changed [slide]
+- why it _matters_ [pause]
+```
+
+| You write | The prompter shows |
+|---|---|
+| `# Title`, `## Subtitle`, … (at the start of a line) | a larger bold heading, which starts a section |
+| `**bold**` | **bold** |
+| `*italic*` or `_italic_` | *italic* |
+| `- item` or `* item` | • item |
+| `[pause]`, `[slide]`, `[breathe]`, `[smile]`, any `[word or two]` | a small rounded cue chip, never spoken |
+
+It's deliberately cautious, so ordinary text isn't mangled: `2*3*4`,
+`snake_case_words`, a lone `*` and unmatched `**` stay as written, and a
+script with no markup looks exactly as before. Longer bracketed notes
+(more than three words) stay as plain text but, like cues, are skipped by
+voice follow. Word counts (scroll speed, time left) leave out markup and
+cues.
 
 ## Voice follow
 
@@ -191,6 +226,7 @@ in-window (fullscreen) prompter.
 | Space                  | Play / pause (with voice follow: start / stop listening) | Play / pause |
 | V                      | Voice follow on / off         | Voice follow on / off         |
 | Up / Down              | Speed ±10 wpm (20–400)        | Speed ±10 wpm (20–400)        |
+| PageDown / PageUp      | Next / previous section       | Next / previous section (not in the editor) |
 | Esc                    | Slide away (pauses)           | Leave fullscreen              |
 | F                      | —                             | Toggle fullscreen             |
 | Click in the text      | Jump to that spot             | Jump to that spot             |
@@ -199,7 +235,7 @@ in-window (fullscreen) prompter.
 | Tray: scroll           | Speed ±10 wpm                 | —                             |
 
 The drop-down's controls (move handle, back to start, slower, play/pause,
-faster, voice follow, hide)
+faster, voice follow, sections — when the script has headings — and hide)
 appear when the pointer is over it. The in-window control bar hides itself 3
 seconds after scrolling starts and comes back when you move the mouse or pause.
 Resuming mid-script doesn't repeat the countdown.
@@ -230,7 +266,7 @@ pip install --user pytest
 python3 -m pytest -v
 ```
 
-The core logic (`Script`, `ScrollController`, `Countdown`, `SettingsStore`,
+The core logic (`Script` and its Markdown conversion, `ScrollController`, `Countdown`, `SettingsStore`,
 `PromptSession` — modes, countdown, time left and pace — drop-down placement, the speech-to-script matcher and model installer)
 is fully unit-tested headless; real speech recognition is tested on the
 model's recorded sample clips (needs `sherpa-onnx` and the model under
@@ -239,7 +275,8 @@ those tests skip); the tray's D-Bus
 protocol is tested on a private bus (`Gio.TestDBus`, needs `dbus-daemon`); GTK-dependent tests skip automatically without a
 display (run them headless with `xvfb-run -a python3 -m pytest`). The
 `PromptView` tests render real frames and check where the text lands —
-padding, margins, scrolling and every flip mode.
+padding, margins, scrolling, every flip mode, cue chips and headings — and
+that spoken-word highlights land on the right words of Markdown scripts.
 
 ### Packaging
 

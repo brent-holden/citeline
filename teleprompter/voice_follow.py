@@ -10,6 +10,7 @@ import os
 
 from gi.repository import GLib
 
+from teleprompter.markup import render
 from teleprompter.scroll_controller import approach
 from teleprompter.speech.matcher import Matcher
 from teleprompter.speech.model import Download, is_installed, model_for
@@ -27,6 +28,12 @@ HEARD_NOTHING = ("Not hearing anything from {mic}. Check it isn't muted, or pick
                  "microphone in Settings → Voice follow.")
 NOT_MATCHING = ("I can hear you, but the words don't match the script. Is the language "
                 "right? (Settings → Voice follow → Language)")
+
+
+def matcher_for(text: str) -> Matcher:
+    """A matcher over the script as displayed, so word offsets index PromptView's text."""
+    shown = render(text)
+    return Matcher(shown.text, shown.hidden)
 
 
 def _default_listener(spec, language="", **callbacks):
@@ -107,7 +114,7 @@ class VoiceFollow:
         self._utterance_start_pos = 0
         self._warned_mismatch = False
         self._listener = None
-        self.matcher = Matcher(prompt_view.script.text)
+        self.matcher = matcher_for(prompt_view.script.text)
         self.state = OFF
         self.detail = ""
         self._notice = None
@@ -122,7 +129,7 @@ class VoiceFollow:
 
     def set_script(self, text: str) -> None:
         self.stop()
-        self.matcher = Matcher(text)
+        self.matcher = matcher_for(text)
         self.view.set_spoken(0)
         if self.state != OFF:
             self._set(PAUSED)

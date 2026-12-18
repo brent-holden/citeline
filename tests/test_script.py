@@ -30,3 +30,15 @@ def test_from_file_invalid_utf8(tmp_path):
     f.write_bytes(b"\xff\xfe\x00d")
     with pytest.raises(ScriptError):
         Script.from_file(str(f))
+
+
+def test_word_count_skips_markup_and_cues():
+    # used by the scroll speed and time-left maths: only words you say
+    s = Script("# Intro\n**Hello** there [pause] *friends* [take a breath]\n- one\n")
+    assert s.word_count == 5
+
+
+def test_display_and_sections():
+    s = Script("# One\ntext\n## Two\nmore")
+    assert s.display.text == "One\ntext\nTwo\nmore"
+    assert [x.title for x in s.sections] == ["One", "Two"]

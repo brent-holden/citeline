@@ -27,3 +27,21 @@ def pump_until(predicate, timeout_ms: int = 3000) -> bool:
 def pump_for(ms: int) -> None:
     """Run the default main context for ms milliseconds."""
     pump_until(lambda: False, ms)
+
+
+def press(window, keyname):
+    """Activate the window's shortcut for keyname, as a key press would."""
+    import gi
+    gi.require_version("Gtk", "4.0")
+    from gi.repository import Gdk, Gtk
+    keyval = Gdk.keyval_from_name(keyname)
+    controllers = window.observe_controllers()
+    for i in range(controllers.get_n_items()):
+        c = controllers.get_item(i)
+        if isinstance(c, Gtk.ShortcutController):
+            for j in range(c.get_n_items()):
+                sc = c.get_item(j)
+                trigger = sc.get_trigger()
+                if isinstance(trigger, Gtk.KeyvalTrigger) and trigger.get_keyval() == keyval:
+                    return sc.get_action().activate(Gtk.ShortcutActionFlags.EXCLUSIVE, window, None)
+    raise AssertionError(f"no shortcut for {keyname}")

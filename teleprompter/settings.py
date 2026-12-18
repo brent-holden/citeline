@@ -40,6 +40,8 @@ DEFAULTS: dict = {
     "remote_token": "",
     # System-wide keyboard shortcuts through the desktop portal (shortcuts.py)
     "global_shortcuts": True,
+    # The user confirmed them in the desktop's dialog once: re-bind silently at start
+    "shortcuts_set_up": False,
 }
 
 _GROUP = "Settings"

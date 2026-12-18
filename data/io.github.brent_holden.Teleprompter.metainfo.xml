@@ -64,6 +64,8 @@
         <p>The phone remote now checks whether your firewall lets phones on your
         network connect, and if not, shows the command that opens its port to
         your local network only.</p>
+        <p>The desktop's shortcut dialog no longer appears every time the app
+        starts: set up or change the system-wide shortcuts in Settings.</p>
       </description>
     </release>
     <release version="0.5.1" date="2026-12-18">

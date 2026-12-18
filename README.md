@@ -23,8 +23,9 @@ Built with Python, GTK 4 and libadwaita, so it looks at home on GNOME and Fedora
 - **System-wide shortcuts**: control the drop-down while another app — your
   video call — has focus: Ctrl+Alt+P show/hide, Ctrl+Alt+Space play/pause,
   Ctrl+Alt+Up/Down speed, Ctrl+Alt+Home back to start, Ctrl+Alt+V voice
-  follow. They go through the desktop's GlobalShortcuts portal, so GNOME asks
-  you to confirm (or change) them the first time. Without the portal, bind
+  follow. They go through the desktop's GlobalShortcuts portal: set them up
+  once in *Settings → Behavior → System-wide shortcuts → Set Up…*, where
+  GNOME lets you confirm (or change) the keys. Without the portal, bind
   `teleprompter --play-pause` etc. to keys yourself ([below](#keyboard-and-mouse)).
 - **Drop-down prompter**: a dark panel with rounded corners slides down from
   the top centre of the screen you're using (the monitor under the mouse, or
@@ -426,9 +427,20 @@ instead of `--add-rich-rule` (firewalld), or
 
 The **system-wide** shortcuts work whichever app has focus (they act on the
 drop-down, creating it if needed). They're registered with the desktop's
-GlobalShortcuts portal (GNOME 48+, KDE Plasma): the first time, your desktop
-shows them for you to confirm or assign other keys. Turn them off in
-*Settings → Behavior → System-wide shortcuts*.
+GlobalShortcuts portal (GNOME 48+, KDE Plasma), and set up from Settings:
+
+1. *Settings → Behavior → System-wide shortcuts* says *Not set up yet*.
+   Click **Set Up…**: your desktop shows the shortcuts for you to confirm,
+   or to assign other keys.
+2. Once confirmed, the row lists the keys your desktop bound, and **Change…**
+   opens the desktop's own shortcut settings (portal version 2; older
+   portals show the confirm dialog again).
+
+Teleprompter never shows the desktop's dialog by itself at startup. It only
+checks what's already bound, and re-binds keys you've confirmed before,
+which the desktop accepts without asking again. If you cancel the dialog,
+nothing changes until you click **Set Up…** again. Turning the switch off
+releases the keys; turning it on in Settings sets them up.
 
 **No portal?** The same controls are command-line flags that act on the
 running Teleprompter, so you can bind them in *GNOME Settings → Keyboard →
@@ -463,7 +475,8 @@ Via the gear button in the header bar (written to
   (default: the one under the pointer) and its sideways offset; time left
   and pace on/off
 - 3-second countdown on/off
-- System-wide shortcuts on/off (default on; see [Keyboard and mouse](#keyboard-and-mouse))
+- System-wide shortcuts on/off (default on), whether they're set up, and
+  **Set Up…** / **Change…** (see [Keyboard and mouse](#keyboard-and-mouse))
 - Default speed in words per minute (same value as the editor's Speed slider)
 - Scrolling: fixed speed, while I talk, or follow my words (same as the
   editor's choice)

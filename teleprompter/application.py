@@ -29,10 +29,11 @@ def _source_icon_dir() -> str:
     return path if os.path.isdir(path) else ""
 
 
-def _start_global_shortcuts(callbacks: dict):
+def _start_global_shortcuts(callbacks: dict, on_changed=None, restore=False, setup=False):
     from teleprompter.shortcuts import SHORTCUTS, GlobalShortcuts
 
-    shortcuts = GlobalShortcuts(SHORTCUTS, callbacks, APP_ID)
+    shortcuts = GlobalShortcuts(SHORTCUTS, callbacks, APP_ID, on_changed=on_changed,
+                                restore=restore, setup=setup)
     shortcuts.start()
     return shortcuts
 
@@ -76,6 +77,7 @@ class Application(Adw.Application):
         self.remote = None          # remote.RemoteServer while the phone remote is on
         self.remote_error: str | None = None
         self.global_shortcuts = None
+        self._shortcut_listeners: list = []
         self._activated = False
 
     # --- lifecycle -----------------------------------------------------------------
@@ -183,7 +185,7 @@ class Application(Adw.Application):
 
     def settings_changed(self, key: str) -> None:
         if key == "global_shortcuts":
-            self._update_global_shortcuts()
+            self._update_global_shortcuts(setup=True)  # switched on in Settings: set them up
         if key == "start_at_login" and self.use_tray:
             self._sync_autostart()
         if key.startswith("remote_"):
@@ -269,16 +271,63 @@ class Application(Adw.Application):
             dropdown.slide_down()  # (not when shown: that would steal focus from the call)
         dropdown.toggle_playback()
 
-    def _update_global_shortcuts(self) -> None:
-        """Start or stop the system-wide shortcuts to match the setting."""
+    def _update_global_shortcuts(self, setup: bool = False) -> None:
+        """Start or stop the system-wide shortcuts to match the setting.
+
+        Starting never shows the desktop's shortcut dialog unless ``setup`` (the
+        user just switched them on) — Settings has a Set Up button for that.
+        """
         want = bool(self.settings.get("global_shortcuts"))
         if want and self.global_shortcuts is None:
             callbacks = {name: (lambda name=name: self.activate_action(name, None))
                          for name in ACTIONS}
-            self.global_shortcuts = self.shortcuts_factory(callbacks)
+            restore = bool(self.settings.get("shortcuts_set_up"))
+            self.global_shortcuts = self.shortcuts_factory(
+                callbacks, on_changed=self._on_shortcuts_changed, restore=restore,
+                setup=setup and not restore)
         elif not want and self.global_shortcuts is not None:
             self.global_shortcuts.close()
             self.global_shortcuts = None
+        self._notify_shortcuts()
+
+    def _on_shortcuts_changed(self, shortcuts) -> None:
+        from teleprompter.shortcuts import NEEDS_SETUP, READY
+        if shortcuts is not self.global_shortcuts:
+            return
+        set_up = {READY: True, NEEDS_SETUP: False}.get(shortcuts.state)
+        if set_up is not None and set_up != self.settings.get("shortcuts_set_up"):
+            self.settings.set("shortcuts_set_up", set_up)
+            self.settings.save()
+        self._notify_shortcuts()
+
+    # The Settings dialog's view of the shortcuts (see SettingsDialog(shortcuts=...))
+
+    def shortcuts_state(self) -> tuple[str, dict]:
+        """(state, {id: trigger description}); state "off" when switched off."""
+        from teleprompter.shortcuts import STARTING
+        shortcuts = self.global_shortcuts
+        if shortcuts is None:
+            return "off", {}
+        return getattr(shortcuts, "state", STARTING), dict(getattr(shortcuts, "bound", {}))
+
+    def setup_shortcuts(self) -> None:
+        if self.global_shortcuts is not None:
+            self.global_shortcuts.setup()
+
+    def configure_shortcuts(self) -> None:
+        if self.global_shortcuts is not None:
+            self.global_shortcuts.configure()
+
+    def add_shortcuts_listener(self, fn) -> None:
+        self._shortcut_listeners.append(fn)
+
+    def remove_shortcuts_listener(self, fn) -> None:
+        if fn in self._shortcut_listeners:
+            self._shortcut_listeners.remove(fn)
+
+    def _notify_shortcuts(self) -> None:
+        for fn in list(self._shortcut_listeners):
+            fn()
 
     # --- tray -------------------------------------------------------------------------
 

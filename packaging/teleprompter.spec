@@ -91,6 +91,8 @@ appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/%{app_id}.meta
 - Phone remote: Settings checks whether the firewall lets your network in,
   and shows the command (or Fix Now) that opens the port to the local network
 - README explains how the phone remote works
+- System-wide shortcuts no longer pop up the desktop's dialog at every start:
+  set them up (or change them) in Settings → System-wide shortcuts
 
 * Fri Dec 18 2026 Brent Holden - 0.5.1-1
 - Fix the missing tray icon in the Flatpak when another sandboxed app has one

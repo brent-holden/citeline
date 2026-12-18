@@ -79,10 +79,11 @@ def play_to_end(listener, failed=lambda: False, timeout_ms=20000):
 @pytest.mark.parametrize("spec, language, clip, said, before, after", CASES)
 def test_listener_transcribes_a_recording_through_the_pipeline(
         monkeypatch, spec, language, clip, said, before, after):
+    root = require_model(monkeypatch, spec)
+    import_gst()  # skip, not fail, without the GStreamer typelib
     from citeline.speech.listener import Listener
     from citeline.speech.matcher import Matcher
 
-    root = require_model(monkeypatch, spec)
     texts, ends, errors = [], [], []
     listener = Listener(spec, on_transcript=texts.append, language=language,
                         on_utterance_end=lambda: ends.append(len(texts)),
@@ -109,6 +110,8 @@ def test_voice_follow_tracks_a_recording_to_the_right_place(
     from tests.display_check import have_display
     if not have_display():
         pytest.skip("no display")
+    model_root = require_model(monkeypatch, spec)
+    import_gst()  # skip, not fail, without the GStreamer typelib
     from gi.repository import Gtk
 
     from citeline import voice_follow as vf
@@ -118,7 +121,7 @@ def test_voice_follow_tracks_a_recording_to_the_right_place(
     from citeline.speech.engine import engine_available
     from citeline.speech.listener import capture_available
 
-    source = clip_source(f"{require_model(monkeypatch, spec)}/{clip}")
+    source = clip_source(f"{model_root}/{clip}")
     text = before + said + after
     controller = ScrollController()
     view = PromptView(Script(text), controller, font_size=30)

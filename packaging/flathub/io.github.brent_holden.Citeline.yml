@@ -74,5 +74,5 @@ modules:
     sources:
       - type: git
         url: https://github.com/brent-holden/citeline.git
-        tag: v0.5.0
-        commit: e0b4e932bb927dc2e1a8c3a72b71ea9e5dd1a8e7
+        tag: v0.7.0
+        commit: ed35223c75aa8075c25acbad014eae9e4b0d93b1

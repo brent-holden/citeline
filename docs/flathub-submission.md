@@ -17,6 +17,11 @@ it onto Flathub as well. The submission manifest is
 > how the Flatpak is published.
 
 
+> **Status (0.7.0):** steps 1–3 are done — the repository is public,
+> v0.7.0 is tagged and released, and the manifest is pinned to it (a local
+> `flatpak-builder` run of it from the tag succeeds). Next is step 4, then
+> the submission itself, which the maintainer makes personally.
+
 1. **Make the GitHub repository public.** Flathub fetches the source over
    https, and both the linter and the store check that the homepage and the
    screenshot URLs in the metainfo resolve (they point at
@@ -26,7 +31,7 @@ it onto Flathub as well. The submission manifest is
    `<developer>`, release notes):
 
    ```bash
-   git tag v0.7.0 && git push origin v0.7.0
+   packaging/release.sh notes.md   # tags, releases and publishes (see the README)
    ```
 
 3. **Pin the manifest to it.** In the Flathub manifest set `tag:` to the tag

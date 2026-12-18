@@ -110,7 +110,9 @@ GNOME on Wayland doesn't let apps place their own windows or keep them on top,
 so Citeline runs through XWayland (automatic; it needs `DISPLAY`, which
 GNOME provides) to position the drop-down. Set `GDK_BACKEND` yourself to
 override, or choose *In the editor window* in Settings to run natively on
-Wayland.
+Wayland. GTK is phasing out its X11 backend; what happens then (layer shell
+on KDE and wlroots compositors, a GNOME Shell extension, in-window mode) is
+planned in [docs/wayland.md](docs/wayland.md).
 
 ### Fedora (COPR, recommended)
 

@@ -6,13 +6,17 @@ owns that: picking the monitor, the position (centred, optionally offset
 sideways), and the slide animation.
 """
 
+import warnings
+
 import gi
 
 gi.require_version("Gdk", "4.0")
 
 from gi.repository import GLib  # noqa: E402
 
-from citeline.overlay import SLIDE_MS, X11, drop_position, slide_y  # noqa: E402
+from citeline.overlay import (  # noqa: E402
+    SLIDE_MS, X11, drop_position, monitor_workarea, slide_y,
+)
 
 
 def x11_xid(surface):
@@ -24,7 +28,15 @@ def x11_xid(surface):
         return None
     if not isinstance(surface, GdkX11.X11Surface):
         return None
-    return GdkX11.X11Surface.get_xid(surface)
+    # GTK 4.18 deprecated the whole GdkX11 API with no replacement: an XID only
+    # exists on the X11 backend, which GTK is phasing out (docs/wayland.md).
+    # Nothing else yields the window's XID, so keep the call and silence just
+    # this one warning; anything else deprecated still shows up.
+    with warnings.catch_warnings():
+        warnings.filterwarnings(
+            "ignore", message=r".*X11Surface\.get_xid is deprecated", category=DeprecationWarning
+        )
+        return GdkX11.X11Surface.get_xid(surface)
 
 
 def monitor_label(monitor) -> str:
@@ -88,13 +100,12 @@ class Placement:
     def compute(self):
         monitor = self.monitor()
         geo = monitor.get_geometry()
-        top = geo.y
-        get_workarea = getattr(monitor, "get_workarea", None)
-        if get_workarea is not None:
-            top = get_workarea().y
+        scale = self.window.get_scale_factor()
+        workareas = self.x11.workareas() if self.x11 is not None else []
+        _x, top, _w, _h = monitor_workarea((geo.x, geo.y, geo.width, geo.height), workareas, scale)
         return drop_position(
             monitor_x=geo.x, monitor_width=geo.width, workarea_top=top,
-            scale=self.window.get_scale_factor(),
+            scale=scale,
             width=self.settings.get("dropdown_width"),
             height=self.settings.get("dropdown_height"),
             offset=self.settings.get("dropdown_offset"),

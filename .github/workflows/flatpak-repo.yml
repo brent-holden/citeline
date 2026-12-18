@@ -6,8 +6,13 @@
 #
 # Needs: the FLATPAK_GPG_PRIVATE_KEY secret (ASCII-armoured, passphrase-less;
 # its public half is packaging/flatpak/teleprompter-repo.gpg), and Pages
-# enabled with "GitHub Actions" as the source. The repo is rebuilt from
-# scratch each time — see packaging/publish-flatpak-repo.sh.
+# enabled with "GitHub Actions" as the source:
+#   gh api -X POST repos/brent-holden/teleprompter/pages -f build_type=workflow
+# The github-pages environment only accepts the default branch at first; let
+# tag runs deploy too:
+#   gh api -X POST repos/brent-holden/teleprompter/environments/github-pages/deployment-branch-policies -f name='v*' -f type=tag
+# The repo is rebuilt from scratch each time — see
+# packaging/publish-flatpak-repo.sh.
 name: Flatpak repo
 
 on:

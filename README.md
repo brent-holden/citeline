@@ -115,15 +115,11 @@ time, it downloads the speech model for your language (progress shows in the
 drop-down). Pick another language in *Settings → Voice follow → Language*
 (English by default).
 
-**The microphone is chosen automatically.** Teleprompter starts with your
-system default if it's a real microphone — otherwise (docks often make an
-S/PDIF digital input the default, which only delivers silence) your USB
-webcam/headset mic, or the built-in one. While listening it watches all your
-mics: if the one in use hears nothing while another hears you talking, it
-switches over and tells you ("Switched to MX Brio — it can hear you").
-Digital inputs (S/PDIF, HDMI) aren't offered as microphones. If no mic hears
-anything for a few seconds, the drop-down says so; if it hears you but the
-words don't match the script, it suggests checking the language.
+**Microphone**: voice follow listens on your **system default input** —
+whatever GNOME's Sound settings call the default — unless you pick another
+in *Settings → Voice follow → Microphone*. If the mic hears nothing for a
+few seconds, the drop-down says so; if it hears you but the words don't
+match the script, it suggests checking the language.
 
 You can also toggle voice follow with the 🎤 button in the drop-down's
 controls or **V**, and pause/resume listening with **Space**. Models you no
@@ -163,13 +159,16 @@ and matched against the script with fuzzy word alignment adapted from
 Textream — tolerant of misrecognitions and ad-libs, forward-only, and able
 to re-find your place if you skip ahead. Nothing is sent anywhere.
 
-**Choosing the microphone yourself**: *Settings → Voice follow →
-Microphone* offers **Automatic (recommended)** (the default, showing which
-mic it picked), **System default**, and each real input (speaker "Monitor
-of …" loopbacks and digital inputs are left out). Use **Test** to see a live
-input level. A specific choice is remembered by the device's stable
-PulseAudio/PipeWire name; if it's unplugged, or turns out silent while
-another mic hears you, voice follow switches automatically and says so.
+**Choosing the microphone**: *Settings → Voice follow → Microphone* lists
+**System default (…)** first — the default — then every input (speaker
+"Monitor of …" loopbacks are left out). Use **Test** to see a live input
+level. A specific choice is remembered by the device's stable
+PulseAudio/PipeWire name; if it's unplugged, voice follow uses the system
+default and says so.
+
+**Diagnostics**: `~/.cache/teleprompter/voice.log` records which mic and
+model were used, whether any sound arrived, and errors — never audio. Run
+with `TELEPROMPTER_DEBUG=1` to also log what was recognised.
 
 Requirements: `sherpa-onnx` (bundled in the Flatpak; `pip install --user
 sherpa-onnx` for RPM/deb/source), GStreamer with `pulsesrc` (PipeWire's
@@ -208,8 +207,8 @@ Via the gear button in the header bar (written to
 - 3-second countdown on/off
 - Default speed in words per minute (same value as the editor's Speed slider)
 - Voice follow: on/off, language (35, searchable), speech model (recommended
-  or an alternative; status, download, remove), microphone (automatic by
-  default, system default, or a specific input, with a live level test),
+  or an alternative; status, download, remove), microphone (system default
+  or a specific input, with a live level test),
   spoken-word highlight colour
 
 ## Development

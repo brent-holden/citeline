@@ -358,84 +358,72 @@ class Clock:
         return self.t
 
 
-class FakeScout:
-    made = []
-
-    def __init__(self, mic_id, on_level):
-        self.mic_id, self.on_level, self.running = mic_id, on_level, False
-        FakeScout.made.append(self)
-
-    def start(self):
-        self.running = True
-
-    def stop(self):
-        self.running = False
-
-
-def auto_voice(statuses, levels=None):
+def dock_voice(statuses, levels=None):
     from teleprompter.speech.microphones import Choice, Microphone
     dock = Microphone("dock.iec958", "Logi Dock Digital Stereo (IEC958)", True)
-    brio = Microphone("usb-brio", "MX Brio", False)
-    FakeScout.made.clear()
     clock = Clock()
     view, controller = make_view()
-    voice = make_voice(
-        view, controller, statuses, clock=clock, scout_factory=FakeScout,
-        on_level=(levels.append if levels is not None else None),
-        source_resolver=lambda m: Choice(f'pulsesrc device="{dock.id}"', dock, None, auto=True,
-                                         candidates=[dock, brio]))
+    voice = make_voice(view, controller, statuses, clock=clock,
+                       on_level=(levels.append if levels is not None else None),
+                       source_resolver=lambda m: Choice("pulsesrc", dock, None))
     voice.start()
     return voice, clock, FakeListener.instances[-1]
 
 
-def run_levels(voice, clock, listener, active_level, scout_levels, seconds):
+def run_levels(clock, listener, level, seconds):
     for _ in range(int(seconds * 10)):
         clock.t += 100_000
-        for scout in FakeScout.made:
-            if scout.running:
-                scout.on_level(scout_levels.get(scout.mic_id, 0.0))
-        listener.on_level(active_level)
+        listener.on_level(level)
 
 
-def test_switches_to_the_mic_that_hears_you():
+def test_listens_on_the_system_default_without_switching():
     statuses = []
-    voice, clock, listener = auto_voice(statuses)
-    assert [s.mic_id for s in FakeScout.made] == ["usb-brio"]  # watching the other mic
-    run_levels(voice, clock, listener, 0.0, {"usb-brio": 0.6}, 3)
-    assert voice.active_mic.name == "MX Brio"
-    assert listener.source == 'pulsesrc device="usb-brio"' and listener.listening
-    assert statuses[-1] == (vf.LISTENING, "Switched to MX Brio — it can hear you.")
+    voice, clock, listener = dock_voice(statuses)
+    assert listener.source == "pulsesrc"
+    run_levels(clock, listener, 0.6, 5)
+    assert voice.active_mic.name.startswith("Logi Dock")
+    assert statuses[-1] == (vf.LISTENING, "")
 
 
-def test_does_not_switch_when_the_active_mic_hears_you():
+def test_warns_when_the_mic_hears_nothing():
     statuses = []
-    voice, clock, listener = auto_voice(statuses)
-    run_levels(voice, clock, listener, 0.5, {"usb-brio": 0.9}, 4)
-    assert voice.active_mic.name == "Logi Dock Digital Stereo (IEC958)"
-
-
-def test_warns_when_no_mic_hears_anything():
-    statuses = []
-    voice, clock, listener = auto_voice(statuses)
-    run_levels(voice, clock, listener, 0.0, {"usb-brio": 0.0}, 7)
-    assert statuses[-1][0] == vf.LISTENING
+    voice, clock, listener = dock_voice(statuses)
+    run_levels(clock, listener, 0.0, 7)
     assert statuses[-1][1].startswith("Not hearing anything from Logi Dock")
     n = len(statuses)
-    run_levels(voice, clock, listener, 0.0, {}, 7)
-    assert len(statuses) == n  # warned once, not every tick
+    run_levels(clock, listener, 0.0, 7)
+    assert len(statuses) == n  # warned once
+    run_levels(clock, listener, 0.5, 1)   # sound again: may warn again later
+    run_levels(clock, listener, 0.0, 7)
+    assert len(statuses) == n + 1
 
 
 def test_level_reaches_the_ui():
     levels = []
-    voice, clock, listener = auto_voice([], levels)
+    voice, clock, listener = dock_voice([], levels)
     listener.on_level(0.42)
     assert levels == [0.42]
 
 
-def test_scouts_stop_with_listening():
-    voice, clock, listener = auto_voice([])
-    voice.stop()
-    assert not any(s.running for s in FakeScout.made)
+def test_diagnostics_log(tmp_path, monkeypatch):
+    import logging
+    records = []
+
+    class Grab(logging.Handler):
+        def emit(self, record):
+            records.append(record.getMessage())
+
+    handler = Grab()
+    vf.log.addHandler(handler)
+    try:
+        voice, clock, listener = dock_voice([])
+        run_levels(clock, listener, 0.5, 0.2)
+        voice.stop()
+    finally:
+        vf.log.removeHandler(handler)
+    assert any(r.startswith("start: model=") and "Logi Dock" in r for r in records)
+    assert any(r.startswith("first sound heard") for r in records)
+    assert any(r.startswith("stop: loudest level 0.50") for r in records)
 
 
 def test_hint_when_words_never_match_the_script():

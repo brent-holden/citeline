@@ -138,6 +138,34 @@ def call_on_main(fn, timeout: float = CALL_TIMEOUT_S):
 
 # --- HTTP ----------------------------------------------------------------------------------------
 
+MAX_JSON_DEPTH = 16  # our requests are flat objects
+
+
+def json_depth(raw: bytes) -> int:
+    """Deepest [ / { nesting in a JSON text, ignoring brackets inside strings."""
+    depth = deepest = 0
+    in_string = escaped = False
+    for byte in raw:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif byte == 0x5C:      # backslash
+                escaped = True
+            elif byte == 0x22:      # closing quote
+                in_string = False
+        elif byte == 0x22:
+            in_string = True
+        elif byte in (0x5B, 0x7B):  # [ {
+            depth += 1
+            if depth > deepest:
+                deepest = depth
+                if deepest > MAX_JSON_DEPTH:
+                    return deepest  # no need to scan the rest
+        elif byte in (0x5D, 0x7D):  # ] }
+            depth -= 1
+    return deepest
+
+
 class _BadRequest(Exception):
     def __init__(self, status: int, message: str) -> None:
         super().__init__(message)
@@ -296,6 +324,10 @@ class _Handler(BaseHTTPRequestHandler):
         except TimeoutError:  # Content-Length promised more than the client sent
             self.close_connection = True
             raise _BadRequest(408, "request timed out") from None
+        if json_depth(raw) > MAX_JSON_DEPTH:
+            # json's C parser recurses on this (small-stacked) worker thread and
+            # can overflow the C stack before Python notices: refuse it unparsed.
+            raise _BadRequest(400, "invalid JSON")
         try:
             data = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, ValueError, RecursionError):

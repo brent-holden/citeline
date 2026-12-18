@@ -991,3 +991,18 @@ def test_qr_utf8_and_bytes_input():
 def test_qr_real_remote_link_fits():
     url = remote.remote_urls(65535, remote.new_token(), ["192.168.100.200"])[0]
     assert _decode(qr.encode(url))[3] == url.encode()
+
+
+def test_json_depth_ignores_brackets_in_strings():
+    from teleprompter.remote import json_depth
+    assert json_depth(b'{"text": "[pause] [[[[ {{{{ \\" [[[["}') == 1
+    assert json_depth(b'{"a": [1, {"b": [2]}]}') == 4
+    from teleprompter.remote import MAX_JSON_DEPTH
+    assert json_depth(b"[" * 100_000) == MAX_JSON_DEPTH + 1  # stops early
+    assert json_depth(b"") == 0
+
+
+def test_script_full_of_cues_is_accepted(server, controller):
+    text = "Hello [pause] " * 5000
+    status, _, _ = fetch(server, "/script", "POST", json.dumps({"text": text}).encode())
+    assert status == 200

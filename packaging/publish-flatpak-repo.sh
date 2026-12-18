@@ -3,8 +3,8 @@
 # signed Flatpak repository website, ready for GitHub Pages:
 #
 #   dist/pages/repo/                                     signed OSTree repo
-#   dist/pages/teleprompter.flatpakrepo                  adds the repo as a remote
-#   dist/pages/io.github.brent_holden.Teleprompter.flatpakref   one-step install
+#   dist/pages/citeline.flatpakrepo                  adds the repo as a remote
+#   dist/pages/io.github.brent_holden.Citeline.flatpakref   one-step install
 #   dist/pages/index.html                                install instructions
 #
 # The Flatpak repo workflow (.github/workflows/flatpak-repo.yml) runs this on
@@ -26,17 +26,17 @@
 # are just no static deltas from older versions).
 #
 # The signing key must match the committed public key
-# (packaging/flatpak/teleprompter-repo.gpg): that is what users' remotes trust.
+# (packaging/flatpak/citeline-repo.gpg): that is what users' remotes trust.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-APP=io.github.brent_holden.Teleprompter
+APP=io.github.brent_holden.Citeline
 BRANCH=stable          # the branch users install (the build itself is "master")
-BASE_URL=${BASE_URL:-https://brent-holden.github.io/teleprompter}
+BASE_URL=${BASE_URL:-https://brent-holden.github.io/citeline}
 SRC_REPO=${SRC_REPO:-dist/flatpak-repo}
 OUT=${OUT:-dist/pages}
-PUBKEY=packaging/flatpak/teleprompter-repo.gpg
-HOMEPAGE=https://github.com/brent-holden/teleprompter
+PUBKEY=packaging/flatpak/citeline-repo.gpg
+HOMEPAGE=https://github.com/brent-holden/citeline
 SUMMARY="Scroll a script at your reading speed"
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)
 
@@ -61,18 +61,18 @@ for ref in $refs; do
     echo "    $ref -> $dest"
     flatpak build-commit-from "${SIGN[@]}" --no-update-summary \
         --src-repo="$SRC_REPO" --src-ref="$ref" \
-        --subject="Teleprompter $VERSION" "$OUT/repo" "$dest"
+        --subject="Citeline $VERSION" "$OUT/repo" "$dest"
 done
 flatpak build-update-repo "${SIGN[@]}" --generate-static-deltas --prune \
-    --title="Teleprompter" --comment="$SUMMARY" --homepage="$HOMEPAGE" \
+    --title="Citeline" --comment="$SUMMARY" --homepage="$HOMEPAGE" \
     --default-branch="$BRANCH" "$OUT/repo"
 
 echo "==> Remote and install files"
 KEYDATA=$(base64 -w0 "$PUBKEY")
-cp "$PUBKEY" "$OUT/teleprompter-repo.gpg"
-cat > "$OUT/teleprompter.flatpakrepo" <<EOF
+cp "$PUBKEY" "$OUT/citeline-repo.gpg"
+cat > "$OUT/citeline.flatpakrepo" <<EOF
 [Flatpak Repo]
-Title=Teleprompter
+Title=Citeline
 Url=$BASE_URL/repo/
 Homepage=$HOMEPAGE
 Comment=$SUMMARY
@@ -83,9 +83,9 @@ cat > "$OUT/$APP.flatpakref" <<EOF
 [Flatpak Ref]
 Name=$APP
 Branch=$BRANCH
-Title=Teleprompter
+Title=Citeline
 Url=$BASE_URL/repo/
-SuggestRemoteName=teleprompter
+SuggestRemoteName=citeline
 Homepage=$HOMEPAGE
 Comment=$SUMMARY
 RuntimeRepo=https://dl.flathub.org/repo/flathub.flatpakrepo
@@ -97,18 +97,18 @@ cat > "$OUT/index.html" <<EOF
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Teleprompter Flatpak repository</title>
+<title>Citeline Flatpak repository</title>
 <style>body{font:16px/1.5 sans-serif;max-width:46em;margin:2em auto;padding:0 1em}
 pre{background:#eee;padding:.6em;overflow-x:auto}</style>
-<h1>Teleprompter Flatpak repository</h1>
-<p>$SUMMARY. Install Teleprompter $VERSION (x86_64 and its runtime from
+<h1>Citeline Flatpak repository</h1>
+<p>$SUMMARY. Install Citeline $VERSION (x86_64 and its runtime from
 Flathub) and get updates with <code>flatpak update</code> or GNOME Software:</p>
 <pre>flatpak install --user $BASE_URL/$APP.flatpakref</pre>
 <p>Or add the repository, then install from it:</p>
-<pre>flatpak remote-add --user --if-not-exists teleprompter $BASE_URL/teleprompter.flatpakrepo
-flatpak install --user teleprompter $APP</pre>
+<pre>flatpak remote-add --user --if-not-exists citeline $BASE_URL/citeline.flatpakrepo
+flatpak install --user citeline $APP</pre>
 <p>Run it from your app grid or with <code>flatpak run $APP</code>.
-The repository is signed with <a href="teleprompter-repo.gpg">this key</a>
+The repository is signed with <a href="citeline-repo.gpg">this key</a>
 (fingerprint <code>$KEY</code>).</p>
 <p>See the <a href="$HOMEPAGE">README</a> for features and usage.</p>
 </html>

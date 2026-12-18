@@ -7,8 +7,8 @@ if not have_display():
 
 from gi.repository import GLib, Gtk  # noqa: E402
 
-from teleprompter.script import Script  # noqa: E402
-from teleprompter.window import MainWindow  # noqa: E402
+from citeline.script import Script  # noqa: E402
+from citeline.window import MainWindow  # noqa: E402
 
 
 def pump_while(predicate) -> None:

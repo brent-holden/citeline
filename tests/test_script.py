@@ -1,5 +1,5 @@
 import pytest
-from teleprompter.script import Script, ScriptError
+from citeline.script import Script, ScriptError
 
 
 def test_word_count():

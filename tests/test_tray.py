@@ -7,7 +7,7 @@ import pytest
 from gi.repository import Gio, GLib
 
 from tests.loop import pump_until
-from teleprompter.tray import ITEM_PATH, MENU_PATH, SEPARATOR, MenuItem, Tray, TrayMenu
+from citeline.tray import ITEM_PATH, MENU_PATH, SEPARATOR, MenuItem, Tray, TrayMenu
 
 WATCHER_XML = """
 <node><interface name="org.kde.StatusNotifierWatcher">
@@ -111,7 +111,7 @@ def tray_setup(bus):
     watcher = FakeWatcher(host)
     events = []
     tray = Tray(
-        "teleprompter-test", "Teleprompter", "io.github.brent_holden.Teleprompter-symbolic",
+        "citeline-test", "Citeline", "io.github.brent_holden.Citeline-symbolic",
         make_menu(),
         on_activate=lambda: events.append("activate"),
         on_menu=lambda i: events.append(("menu", i)),
@@ -132,7 +132,7 @@ def test_item_properties(tray_setup):
     tray, host, _w, _e = tray_setup
     props = call(host, tray.bus_name, ITEM_PATH, "org.freedesktop.DBus.Properties", "GetAll",
                  GLib.Variant("(s)", ("org.kde.StatusNotifierItem",)))[0]
-    assert props["IconName"] == "io.github.brent_holden.Teleprompter-symbolic"
+    assert props["IconName"] == "io.github.brent_holden.Citeline-symbolic"
     assert props["Menu"] == MENU_PATH
     assert props["ItemIsMenu"] is False  # left click = Activate, not the menu
 
@@ -268,7 +268,7 @@ def test_close_unexports_everything(bus):
 
 
 def test_tray_host_available_follows_the_watcher(bus):
-    from teleprompter.application import tray_host_available
+    from citeline.application import tray_host_available
 
     probe = connect(bus)
     assert tray_host_available(probe) is False
@@ -282,7 +282,7 @@ def test_tray_host_available_follows_the_watcher(bus):
 def test_bus_name_is_unique_per_connection(monkeypatch):
     """Flatpak apps all see pid 2: names must still differ between apps."""
     import os
-    from teleprompter import tray as tray_mod
+    from citeline import tray as tray_mod
     monkeypatch.setattr(os, "getpid", lambda: 2)
 
     class Conn:

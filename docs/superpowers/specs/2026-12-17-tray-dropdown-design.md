@@ -1,4 +1,4 @@
-# Teleprompter — Tray + Drop-down (v0.2) — Design
+# Citeline — Tray + Drop-down (v0.2) — Design
 
 Date: 2026-12-17
 Status: Requested by Brent ("lives in my system tray… drops down from the top

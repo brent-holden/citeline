@@ -1,7 +1,7 @@
 """Choosing and tokenising hotwords (pure Python; no sherpa-onnx needed)."""
 
-from teleprompter.speech import engine
-from teleprompter.speech.model import CATALOGUE, MULTILINGUAL
+from citeline.speech import engine
+from citeline.speech.model import CATALOGUE, MULTILINGUAL
 
 UPPER = {"▁THE", "▁A", "▁HE", "ST", "ER", "▁P", "RY", "N", "NE", "▁B", "RO", "TH", "EL", "S",
          "▁K", "U", "BE", "R", "NE", "T", "E", "▁CAT", "▁DOG", "'", "▁DON", "▁PRO", "JE", "C"}
@@ -152,11 +152,11 @@ import pytest  # noqa: E402
 
 @pytest.fixture
 def fake_sherpa(monkeypatch, tmp_path):
-    from teleprompter.speech.model import ENGLISH_20M
+    from citeline.speech.model import ENGLISH_20M
     monkeypatch.setattr(engine, "_sherpa", FakeSherpa)
     monkeypatch.setattr(FakeSherpa, "reject_hotwords", False)
     FakeOnlineRecognizer.made.clear()
-    monkeypatch.setenv("TELEPROMPTER_MODELS_DIR", str(tmp_path))
+    monkeypatch.setenv("CITELINE_MODELS_DIR", str(tmp_path))
     root = tmp_path / ENGLISH_20M.id
     root.mkdir()
     (root / "tokens.txt").write_text("\n".join(f"{t} {i}" for i, t in enumerate(sorted(UPPER))),
@@ -165,7 +165,7 @@ def fake_sherpa(monkeypatch, tmp_path):
 
 
 def test_recognizer_boosts_rare_words_with_beam_search(fake_sherpa):
-    from teleprompter.speech.model import ENGLISH_20M
+    from citeline.speech.model import ENGLISH_20M
     rec = engine.Recognizer(ENGLISH_20M, hotwords=["Prynne", "the", "Hester"])
     assert rec.hotwords == "▁P RY N NE/▁HE ST ER"
     kw = FakeOnlineRecognizer.made[-1].kwargs
@@ -175,7 +175,7 @@ def test_recognizer_boosts_rare_words_with_beam_search(fake_sherpa):
 
 
 def test_recognizer_without_rare_words_uses_greedy_search(fake_sherpa):
-    from teleprompter.speech.model import ENGLISH_20M
+    from citeline.speech.model import ENGLISH_20M
     rec = engine.Recognizer(ENGLISH_20M, hotwords=["the", "cat"])
     assert rec.hotwords == ""
     assert FakeOnlineRecognizer.made[-1].kwargs["decoding_method"] == "greedy_search"
@@ -183,14 +183,14 @@ def test_recognizer_without_rare_words_uses_greedy_search(fake_sherpa):
 
 
 def test_recognizer_falls_back_when_the_stream_rejects_hotwords(fake_sherpa, monkeypatch):
-    from teleprompter.speech.model import ENGLISH_20M
+    from citeline.speech.model import ENGLISH_20M
     monkeypatch.setattr(FakeSherpa, "reject_hotwords", True)
     rec = engine.Recognizer(ENGLISH_20M, hotwords=["Prynne"])
     assert rec.hotwords == "" and rec._stream.hotwords is None
 
 
 def test_multilingual_model_tells_the_stream_its_language(fake_sherpa):
-    from teleprompter.speech.model import MULTILINGUAL
+    from citeline.speech.model import MULTILINGUAL
     rec = engine.Recognizer(MULTILINGUAL, "de", hotwords=["Kubernetes"])
     assert rec._stream.options == {"language": "de"}
     assert rec.hotwords == ""                       # never boosted
@@ -198,7 +198,7 @@ def test_multilingual_model_tells_the_stream_its_language(fake_sherpa):
 
 
 def test_dedicated_models_ignore_the_language_option(fake_sherpa):
-    from teleprompter.speech.model import ENGLISH_20M
+    from citeline.speech.model import ENGLISH_20M
     rec = engine.Recognizer(ENGLISH_20M, "en", threads=3)
     assert rec._stream.options == {}
     assert FakeOnlineRecognizer.made[-1].kwargs["num_threads"] == 3
@@ -206,7 +206,7 @@ def test_dedicated_models_ignore_the_language_option(fake_sherpa):
 
 def test_unknown_model_kind_is_rejected(fake_sherpa):
     import dataclasses
-    from teleprompter.speech.model import ENGLISH_20M
+    from citeline.speech.model import ENGLISH_20M
     with pytest.raises(ValueError, match="unknown model kind"):
         engine.Recognizer(dataclasses.replace(ENGLISH_20M, kind="whisper"))
 

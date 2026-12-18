@@ -11,9 +11,9 @@ import urllib.request
 
 import pytest
 
-from teleprompter import qr, remote
-from teleprompter.remote import AppRemote, RemoteServer
-from teleprompter.script import Script
+from citeline import qr, remote
+from citeline.remote import AppRemote, RemoteServer
+from citeline.script import Script
 from tests.loop import pump_until
 
 TOKEN = "s3cret-token_ABCdef12"
@@ -994,10 +994,10 @@ def test_qr_real_remote_link_fits():
 
 
 def test_json_depth_ignores_brackets_in_strings():
-    from teleprompter.remote import json_depth
+    from citeline.remote import json_depth
     assert json_depth(b'{"text": "[pause] [[[[ {{{{ \\" [[[["}') == 1
     assert json_depth(b'{"a": [1, {"b": [2]}]}') == 4
-    from teleprompter.remote import MAX_JSON_DEPTH
+    from citeline.remote import MAX_JSON_DEPTH
     assert json_depth(b"[" * 100_000) == MAX_JSON_DEPTH + 1  # stops early
     assert json_depth(b"") == 0
 

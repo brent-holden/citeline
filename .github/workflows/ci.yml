@@ -53,15 +53,15 @@ jobs:
         env:
           GTK_A11Y: none
         run: |
-          export TELEPROMPTER_TEST_MODELS=~/test-models
+          export CITELINE_TEST_MODELS=~/test-models
           set -o pipefail
           dbus-run-session -- xvfb-run -a python3 -m pytest -v -rs | tee /tmp/pytest.txt
           # a skip means Xvfb/GTK didn't come up, or the speech engine/model is missing
           ! grep -q "SKIPPED" /tmp/pytest.txt
       - name: Validate desktop entry and appstream metadata
         run: |
-          desktop-file-validate data/io.github.brent_holden.Teleprompter.desktop
-          appstream-util validate-relax --nonet data/io.github.brent_holden.Teleprompter.metainfo.xml
+          desktop-file-validate data/io.github.brent_holden.Citeline.desktop
+          appstream-util validate-relax --nonet data/io.github.brent_holden.Citeline.metainfo.xml
 
   # Package builds run on every push too, so a broken spec, control file or
   # Flatpak manifest fails before a release tag — the Release workflow then

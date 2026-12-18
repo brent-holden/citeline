@@ -5,8 +5,8 @@ import wave
 
 import pytest
 
-from teleprompter.speech.matcher import Matcher
-from teleprompter.speech.model import ENGLISH_20M
+from citeline.speech.matcher import Matcher
+from citeline.speech.model import ENGLISH_20M
 from tests.loop import pump_until
 from tests.speech_fixtures import require_model
 
@@ -31,7 +31,7 @@ def read_wav_rate(path):
 
 
 def test_recognizer_transcribes_and_tracks(model_dir):
-    from teleprompter.speech.engine import Recognizer
+    from citeline.speech.engine import Recognizer
 
     rec = Recognizer(ENGLISH_20M)
     samples = read_wav(f"{model_dir}/test_wavs/0.wav") + [0.0] * 16000 * 2  # trailing silence
@@ -52,7 +52,7 @@ def test_recognizer_transcribes_and_tracks(model_dir):
 
 def import_listener():
     try:
-        from teleprompter.speech.listener import Listener
+        from citeline.speech.listener import Listener
     except (ImportError, ValueError):
         pytest.skip("GStreamer typelib not installed")
     return Listener
@@ -89,7 +89,7 @@ def test_listener_reports_a_broken_source(model_dir):
 
 # --- other languages: one per recogniser kind ------------------------------------------------
 
-from teleprompter.speech.model import CHINESE_SMALL, JAPANESE_VOSK, RUSSIAN_SMALL  # noqa: E402
+from citeline.speech.model import CHINESE_SMALL, JAPANESE_VOSK, RUSSIAN_SMALL  # noqa: E402
 
 LANGUAGE_CASES = [
     # (model, language, clip inside the model dir, the script being read)
@@ -104,7 +104,7 @@ LANGUAGE_CASES = [
 
 @pytest.mark.parametrize("spec, language, clip, script", LANGUAGE_CASES)
 def test_other_languages_transcribe_and_track(monkeypatch, spec, language, clip, script):
-    from teleprompter.speech.engine import Recognizer
+    from citeline.speech.engine import Recognizer
 
     root = require_model(monkeypatch, spec)
     path = f"{root}/{clip}"
@@ -135,7 +135,7 @@ def transcribe(rec, samples, rate=16000):
 
 def test_hotwords_fix_a_rare_word(model_dir):
     """Greedy search hears "brothels" as BRAFFLELS; boosting the script's words fixes it."""
-    from teleprompter.speech.engine import Recognizer
+    from citeline.speech.engine import Recognizer
 
     samples = read_wav(f"{model_dir}/test_wavs/0.wav") + [0.0] * 16000
     plain = transcribe(Recognizer(ENGLISH_20M), samples)
@@ -148,7 +148,7 @@ def test_hotwords_fix_a_rare_word(model_dir):
 
 
 def test_hotwords_on_another_transducer(monkeypatch):
-    from teleprompter.speech.engine import Recognizer
+    from citeline.speech.engine import Recognizer
 
     root = require_model(monkeypatch, RUSSIAN_SMALL)
     samples = read_wav(f"{root}/test_wavs/0.wav") + [0.0] * 16000
@@ -159,7 +159,7 @@ def test_hotwords_on_another_transducer(monkeypatch):
 
 
 def test_models_without_hotwords_ignore_them(monkeypatch):
-    from teleprompter.speech.engine import Recognizer
+    from citeline.speech.engine import Recognizer
 
     require_model(monkeypatch, CHINESE_SMALL)
     assert Recognizer(CHINESE_SMALL, "zh", hotwords=["Kubernetes"]).hotwords == ""

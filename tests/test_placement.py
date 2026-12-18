@@ -2,9 +2,9 @@
 
 import pytest
 
-from teleprompter import placement as pl
-from teleprompter.overlay import SLIDE_MS
-from teleprompter.settings import SettingsStore
+from citeline import placement as pl
+from citeline.overlay import SLIDE_MS
+from citeline.settings import SettingsStore
 from tests.loop import pump_until
 
 

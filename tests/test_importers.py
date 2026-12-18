@@ -1,14 +1,14 @@
-"""Tests for teleprompter.importers: documents built in-test with zipfile."""
+"""Tests for citeline.importers: documents built in-test with zipfile."""
 
 import shutil
 import zipfile
 
 import pytest
 
-from teleprompter import importers
-from teleprompter.importers import load_document
-from teleprompter.script import Script, ScriptError
-from teleprompter.speech.matcher import script_words
+from citeline import importers
+from citeline.importers import load_document
+from citeline.script import Script, ScriptError
+from citeline.speech.matcher import script_words
 
 A = "http://schemas.openxmlformats.org/drawingml/2006/main"
 P = "http://schemas.openxmlformats.org/presentationml/2006/main"

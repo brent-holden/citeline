@@ -6,14 +6,14 @@ import subprocess
 import pytest
 from gi.repository import Gio, GLib
 
-from teleprompter.shortcuts import (
+from citeline.shortcuts import (
     NEEDS_SETUP, PORTAL_BUS_NAME, PORTAL_PATH, READY, REQUEST_IFACE, SHORTCUTS, SHORTCUTS_IFACE,
     STARTING, UNAVAILABLE, GlobalShortcuts,
 )
 from tests.loop import pump_for, pump_until
 from tests.test_tray import connect
 
-APP_ID = "io.github.brent_holden.Teleprompter"
+APP_ID = "io.github.brent_holden.Citeline"
 
 PORTAL_XML = """
 <node>
@@ -313,7 +313,7 @@ def test_close_before_setup_finishes_is_safe(bus, portal):
 
 
 def test_private_connection_to_missing_bus_degrades(monkeypatch):
-    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/teleprompter-test-bus")
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/citeline-test-bus")
     shortcuts = GlobalShortcuts(SHORTCUTS, {}, APP_ID)
     shortcuts.start()
     assert pump_until(lambda: shortcuts.available is not None)
@@ -436,7 +436,7 @@ def test_activated_before_close_but_delivered_after_is_dropped(bound):
 
 
 def test_flatpak_skips_registry(bus, portal, monkeypatch):
-    from teleprompter import shortcuts as module
+    from citeline import shortcuts as module
     monkeypatch.setattr(module, "in_flatpak", lambda: True)
     shortcuts = GlobalShortcuts(SHORTCUTS, {}, APP_ID, connection=connect(bus), bus_name=PORTAL_BUS_NAME)
     assert shortcuts.register is False

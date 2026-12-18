@@ -1,4 +1,4 @@
-# Teleprompter Classic
+# Citeline
 
 A teleprompter for Fedora Linux (and any GTK4 desktop), inspired by
 [Textream](https://github.com/f/textream) for macOS. It lives in your system
@@ -9,6 +9,20 @@ your voice**, highlighting each word as you say it — in English and 34 other
 languages.
 
 Built with Python, GTK 4 and libadwaita, so it looks at home on GNOME and Fedora.
+
+> **Formerly Teleprompter.** Up to 0.6 this app was called *Teleprompter*
+> (app ID `io.github.brent_holden.Teleprompter`, command `teleprompter`).
+> RPM, .deb and source installs move their settings, scripts and speech
+> models over by themselves on first start. The Flatpak has a new app ID, so
+> install Citeline, copy your data across, then remove the old app:
+>
+> ```bash
+> old=~/.var/app/io.github.brent_holden.Teleprompter new=~/.var/app/io.github.brent_holden.Citeline
+> mkdir -p "$new/config" "$new/data"
+> cp -a "$old/config/teleprompter" "$new/config/citeline"
+> cp -a "$old/data/teleprompter" "$new/data/citeline"
+> flatpak uninstall --user io.github.brent_holden.Teleprompter
+> ```
 
 ## Features
 
@@ -26,7 +40,7 @@ Built with Python, GTK 4 and libadwaita, so it looks at home on GNOME and Fedora
   follow. They go through the desktop's GlobalShortcuts portal: set them up
   once in *Settings → Behavior → System-wide shortcuts → Set Up…*, where
   GNOME lets you confirm (or change) the keys. Without the portal, bind
-  `teleprompter --play-pause` etc. to keys yourself ([below](#keyboard-and-mouse)).
+  `citeline --play-pause` etc. to keys yourself ([below](#keyboard-and-mouse)).
 - **Drop-down prompter**: a dark panel with rounded corners slides down from
   the top centre of the screen you're using (the monitor under the mouse, or
   one you choose) and stays above other windows. Drag the ⠿ handle in its
@@ -72,7 +86,7 @@ Built with Python, GTK 4 and libadwaita, so it looks at home on GNOME and Fedora
   with no notes at all uses the text on the slides instead). Word `.docx`,
   LibreOffice `.odt` and `.pdf` files open as their text. See
   [Opening documents](#opening-documents). The editor
-  **autosaves** (`~/.local/share/teleprompter/draft.txt`) and brings your
+  **autosaves** (`~/.local/share/citeline/draft.txt`) and brings your
   text back next time; the 🕘 button lists **recently opened scripts**
 - **Phone remote** (off by default): control the prompter from a phone or
   tablet browser on the same network — play/pause, speed, jump, show/hide —
@@ -90,10 +104,10 @@ sudo dnf install gnome-shell-extension-appindicator
 gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com
 ```
 
-Without a tray, Teleprompter still works: closing the editor window quits it.
+Without a tray, Citeline still works: closing the editor window quits it.
 
 GNOME on Wayland doesn't let apps place their own windows or keep them on top,
-so Teleprompter runs through XWayland (automatic; it needs `DISPLAY`, which
+so Citeline runs through XWayland (automatic; it needs `DISPLAY`, which
 GNOME provides) to position the drop-down. Set `GDK_BACKEND` yourself to
 override, or choose *In the editor window* in Settings to run natively on
 Wayland.
@@ -101,12 +115,12 @@ Wayland.
 ### Fedora (COPR, recommended)
 
 ```bash
-sudo dnf copr enable brent-holden/teleprompter
-sudo dnf install teleprompter
+sudo dnf copr enable brent-holden/citeline
+sudo dnf install citeline
 ```
 
 The COPR repository (Fedora 43, 44 and 45) also carries `python3-sherpa-onnx`,
-the official sherpa-onnx wheels repackaged as an RPM, which `teleprompter`
+the official sherpa-onnx wheels repackaged as an RPM, which `citeline`
 pulls in automatically, so voice follow works without pip (x86_64; on other
 architectures the app installs without voice follow). How the repository is
 built and maintained: [docs/copr.md](docs/copr.md).
@@ -114,14 +128,14 @@ built and maintained: [docs/copr.md](docs/copr.md).
 ### Fedora (RPM from the release)
 
 ```bash
-sudo dnf install https://github.com/brent-holden/teleprompter/releases/latest/download/teleprompter-0.5.1-1.fc45.noarch.rpm
+sudo dnf install https://github.com/brent-holden/citeline/releases/latest/download/citeline-0.7.0-1.fc45.noarch.rpm
 python3 -m pip install --user sherpa-onnx   # for voice follow (not packaged in Fedora)
 ```
 
 ### Ubuntu/Debian (.deb)
 
 ```bash
-sudo apt install ./teleprompter_0.5.1-1_all.deb
+sudo apt install ./citeline_0.7.0-1_all.deb
 python3 -m pip install --user --break-system-packages sherpa-onnx   # for voice follow
 ```
 
@@ -131,26 +145,26 @@ Poppler (for opening PDFs) are recommended.
 
 ### Flatpak
 
-Install from Teleprompter's Flatpak repository (x86_64; the GNOME runtime
+Install from Citeline's Flatpak repository (x86_64; the GNOME runtime
 comes from Flathub, which is added automatically if needed) and get updates
 through `flatpak update` or GNOME Software:
 
 ```bash
-flatpak install --user https://brent-holden.github.io/teleprompter/io.github.brent_holden.Teleprompter.flatpakref
-flatpak run io.github.brent_holden.Teleprompter
+flatpak install --user https://brent-holden.github.io/citeline/io.github.brent_holden.Citeline.flatpakref
+flatpak run io.github.brent_holden.Citeline
 ```
 
 Or add the repository as a remote first:
 
 ```bash
-flatpak remote-add --user --if-not-exists teleprompter https://brent-holden.github.io/teleprompter/teleprompter.flatpakrepo
-flatpak install --user teleprompter io.github.brent_holden.Teleprompter
+flatpak remote-add --user --if-not-exists citeline https://brent-holden.github.io/citeline/citeline.flatpakrepo
+flatpak install --user citeline io.github.brent_holden.Citeline
 ```
 
 The repository is signed with the key in
-[`packaging/flatpak/teleprompter-repo.gpg`](packaging/flatpak/teleprompter-repo.gpg).
-Each [release](https://github.com/brent-holden/teleprompter/releases) also
-has a single-file bundle (`flatpak install --user teleprompter-0.5.1.flatpak`),
+[`packaging/flatpak/citeline-repo.gpg`](packaging/flatpak/citeline-repo.gpg).
+Each [release](https://github.com/brent-holden/citeline/releases) also
+has a single-file bundle (`flatpak install --user citeline-0.7.0.flatpak`),
 which doesn't update itself.
 
 The Flatpak bundles the speech recogniser (x86_64) and has microphone access
@@ -170,11 +184,11 @@ sudo dnf install poppler-glib   # optional: open PDFs as scripts
 brew install pygobject gtk4 libadwaita
 
 pip install --user .
-teleprompter script.txt          # opens the editor and drops the script down
-teleprompter                     # opens the editor to paste a script
+citeline script.txt          # opens the editor and drops the script down
+citeline                     # opens the editor to paste a script
 ```
 
-`TELEPROMPTER_DEMO=1 teleprompter` drops down a built-in sample script.
+`CITELINE_DEMO=1 citeline` drops down a built-in sample script.
 
 ## Writing scripts
 
@@ -207,7 +221,7 @@ a word, as voice follow does.
 
 ## Opening documents
 
-*Open Script* (and `teleprompter FILE`) accept:
+*Open Script* (and `citeline FILE`) accept:
 
 | File | What becomes the script |
 |---|---|
@@ -289,9 +303,9 @@ level. A specific choice is remembered by the device's stable
 PulseAudio/PipeWire name; if it's unplugged, voice follow uses the system
 default and says so.
 
-**Diagnostics**: `~/.cache/teleprompter/voice.log` records which mic and
+**Diagnostics**: `~/.cache/citeline/voice.log` records which mic and
 model were used, whether any sound arrived, and errors — never audio. Run
-with `TELEPROMPTER_DEBUG=1` to also log what was recognised.
+with `CITELINE_DEBUG=1` to also log what was recognised.
 
 Requirements: `sherpa-onnx` (bundled in the Flatpak, installed with the app
 from the Fedora COPR; `pip install --user sherpa-onnx` for the release
@@ -392,7 +406,7 @@ sudo firewall-cmd --permanent --zone=home --add-rich-rule='rule family="ipv4" so
 For ufw:
 
 ```sh
-sudo ufw allow from 192.168.0.0/23 to any port 8765 proto tcp comment teleprompter
+sudo ufw allow from 192.168.0.0/23 to any port 8765 proto tcp comment citeline
 ```
 
 The RPM and .deb also offer **Fix Now**, which runs that command after
@@ -436,27 +450,27 @@ GlobalShortcuts portal (GNOME 48+, KDE Plasma), and set up from Settings:
    opens the desktop's own shortcut settings (portal version 2; older
    portals show the confirm dialog again).
 
-Teleprompter never shows the desktop's dialog by itself at startup. It only
+Citeline never shows the desktop's dialog by itself at startup. It only
 checks what's already bound, and re-binds keys you've confirmed before,
 which the desktop accepts without asking again. If you cancel the dialog,
 nothing changes until you click **Set Up…** again. Turning the switch off
 releases the keys; turning it on in Settings sets them up.
 
 **No portal?** The same controls are command-line flags that act on the
-running Teleprompter, so you can bind them in *GNOME Settings → Keyboard →
+running Citeline, so you can bind them in *GNOME Settings → Keyboard →
 View and Customize Shortcuts → Custom Shortcuts*:
 
 | Command                       | Does                                   |
 |-------------------------------|----------------------------------------|
-| `teleprompter --toggle`       | Show / hide the prompter               |
-| `teleprompter --play-pause`   | Play / pause (slides down if hidden)   |
-| `teleprompter --faster`       | Speed +10 wpm                          |
-| `teleprompter --slower`       | Speed −10 wpm                          |
-| `teleprompter --restart`      | Back to the start                      |
-| `teleprompter --toggle-voice` | Voice follow on / off                  |
+| `citeline --toggle`       | Show / hide the prompter               |
+| `citeline --play-pause`   | Play / pause (slides down if hidden)   |
+| `citeline --faster`       | Speed +10 wpm                          |
+| `citeline --slower`       | Speed −10 wpm                          |
+| `citeline --restart`      | Back to the start                      |
+| `citeline --toggle-voice` | Voice follow on / off                  |
 
-If Teleprompter isn't running, these start it (opening the editor). In the
-Flatpak, use `flatpak run io.github.brent_holden.Teleprompter --play-pause`.
+If Citeline isn't running, these start it (opening the editor). In the
+Flatpak, use `flatpak run io.github.brent_holden.Citeline --play-pause`.
 
 The drop-down's controls (move handle, back to start, slower, play/pause,
 faster, voice follow, sections — when the script has headings — and hide)
@@ -467,7 +481,7 @@ Resuming mid-script doesn't repeat the countdown.
 ## Settings
 
 Via the gear button in the header bar (written to
-`~/.config/teleprompter/settings.ini`):
+`~/.config/citeline/settings.ini`):
 
 - Font family, size (16–200 pt), line spacing (0.8–3.0), text color
 - Prompter: drop down from the top of the screen (default) or in the editor
@@ -504,7 +518,7 @@ runs at low CPU and I/O priority on half the cores, so the computer stays
 usable meanwhile. The image ([`scripts/Containerfile.test`](scripts/Containerfile.test),
 the same Fedora packages as CI) is built on first use and rebuilt when that
 file changes. Plain `pytest` refuses to run inside a desktop session (set
-`TELEPROMPTER_TESTS_ON_DESKTOP=1` to override).
+`CITELINE_TESTS_ON_DESKTOP=1` to override).
 
 The core logic (`Script` and its Markdown conversion, `ScrollController`, `Countdown`, `SettingsStore`,
 `PromptSession` — modes, countdown, time left and pace — drop-down placement, the speech-to-script matcher and model installer,
@@ -515,13 +529,13 @@ the document importers — on `.pptx`/`.docx`/`.odt`/`.odp` files built in the
 test, and a PDF drawn with cairo, read with each installed Poppler backend)
 is fully unit-tested headless; real speech recognition is tested on the
 model's recorded sample clips (needs `sherpa-onnx` and the model under
-`~/.cache/teleprompter/test-models/` or `$TELEPROMPTER_TEST_MODELS`, else
+`~/.cache/citeline/test-models/` or `$CITELINE_TEST_MODELS`, else
 those tests skip); the tray's D-Bus
 protocol and the global shortcuts (against a fake GlobalShortcuts portal) are
 tested on private buses (needs `dbus-daemon`); GTK-dependent tests skip automatically without a
 display. The
-App tests never hand off to a Teleprompter you're running (the CLI test
-uses its own `TELEPROMPTER_APP_ID`). The
+App tests never hand off to a Citeline you're running (the CLI test
+uses its own `CITELINE_APP_ID`). The
 `PromptView` tests render real frames and check where the text lands —
 padding, margins, scrolling, every flip mode, cue chips and headings — and
 that spoken-word highlights land on the right words of Markdown scripts.
@@ -535,7 +549,7 @@ One script per format in [`packaging/`](packaging/), output in `dist/`:
 | RPM     | `packaging/build-rpm.sh`        | `rpm-build python3-pytest gobject-introspection` |
 | deb     | `packaging/build-deb.sh`        | podman or docker (builds in `ubuntu:26.04`)    |
 | Flatpak | `packaging/build-flatpak.sh`    | `flatpak-builder` (fetches GNOME 51 SDK)       |
-| COPR SRPMs | `packaging/build-copr-srpms.sh` | `rpm-build curl` (teleprompter + python3-sherpa-onnx, into `dist/srpm/`) |
+| COPR SRPMs | `packaging/build-copr-srpms.sh` | `rpm-build curl` (citeline + python3-sherpa-onnx, into `dist/srpm/`) |
 
 Each build runs the test suite. Add `--install` to the Flatpak script to
 install the bundle for your user.
@@ -564,24 +578,24 @@ GitHub Actions ([`.github/workflows/`](.github/workflows/)):
 - **Release** (pushing a `v*` tag): builds all three packages and attaches
   them to a GitHub release.
 - **COPR** (pushing a `v*` tag): asks COPR to build the tag into
-  `brent-holden/teleprompter` (needs the `COPR_CONFIG` secret, else skipped;
+  `brent-holden/citeline` (needs the `COPR_CONFIG` secret, else skipped;
   see [docs/copr.md](docs/copr.md)).
 - **Flatpak repo** (pushing a `v*` tag, or run by hand): builds the Flatpak,
   signs it into an OSTree repository with the `FLATPAK_GPG_PRIVATE_KEY`
   secret and deploys it to GitHub Pages (Pages source: *GitHub Actions*).
 
 To release: bump `version` in `pyproject.toml`, `Version` and `%changelog` in
-`packaging/teleprompter.spec`, and the `<release>` in the metainfo (and,
+`packaging/citeline.spec`, and the `<release>` in the metainfo (and,
 once on Flathub, `tag`/`commit` in the Flathub manifest), then:
 
 ```bash
-git tag v0.5.1 && git push origin v0.5.1
+git tag v0.7.0 && git push origin v0.7.0
 ```
 
 ## Roadmap
 
 Planned on the same foundation (see
-[`docs/superpowers/specs/2026-12-16-linux-teleprompter-classic-design.md`](docs/superpowers/specs/2026-12-16-linux-teleprompter-classic-design.md)):
+[`docs/superpowers/specs/2026-12-16-linux-citeline-classic-design.md`](docs/superpowers/specs/2026-12-16-linux-citeline-classic-design.md)):
 
 - Multi-page scripts
 

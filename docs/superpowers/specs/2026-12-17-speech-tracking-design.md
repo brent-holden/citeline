@@ -53,8 +53,8 @@ Prototype results on a 57-word script:
 
 ## Integration plan
 
-1. `teleprompter/speech/matcher.py` — pure Python, unit-tested (no audio).
-2. `teleprompter/speech/listener.py` — GStreamer
+1. `citeline/speech/matcher.py` — pure Python, unit-tested (no audio).
+2. `citeline/speech/listener.py` — GStreamer
    `pulsesrc ! audioconvert ! audioresample ! audio/x-raw,format=S16LE,rate=16000,channels=1 ! appsink`,
    decode on a worker thread, post word offsets to the UI with `GLib.idle_add`.
    Feed upcoming script words as sherpa `hotwords`.
@@ -62,7 +62,7 @@ Prototype results on a 57-word script:
    highlighted; scroll target follows the current word's line (smoothed).
 4. Drop-down: a mic toggle next to play; "Follow voice" replaces the fixed-wpm
    clock while on. Clicking text re-anchors the matcher.
-5. Model: download on first enable to `$XDG_DATA_HOME/teleprompter/models`
+5. Model: download on first enable to `$XDG_DATA_HOME/citeline/models`
    (keeps packages small; Flatpak then needs `--share=network`), with a
    progress row in Settings.
 6. Packaging: vendor the sherpa-onnx wheels (RPM/deb/Flatpak — none of the
@@ -71,9 +71,9 @@ Prototype results on a 57-word script:
 
 ## Status (v0.3.0): implemented — English only
 
-Shipped as "voice follow" in the drop-down: `teleprompter/speech/`
+Shipped as "voice follow" in the drop-down: `citeline/speech/`
 (matcher, model registry/downloader, sherpa-onnx engine, GStreamer listener)
-and `teleprompter/voice_follow.py`. **English only**: the one registered
+and `citeline/voice_follow.py`. **English only**: the one registered
 model is English. `ModelSpec.language` / `model_for(language)` and the
 `voice_language` setting exist so other languages can be added by
 registering models (sherpa-onnx has streaming models for e.g. Chinese,

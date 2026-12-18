@@ -3,7 +3,7 @@
 import pytest
 from gi.repository import Gio, GLib
 
-from teleprompter import autostart
+from citeline import autostart
 from tests.loop import pump_until
 from tests.test_shortcuts import bus  # noqa: F401  (private dbus-daemon fixture)
 from tests.test_tray import connect
@@ -57,7 +57,7 @@ def test_turning_autostart_on(bus):  # noqa: F811
     _sender, parent, options = portal.requests[0]
     assert parent == ""
     assert options["autostart"] is True
-    assert options["commandline"] == ["teleprompter"]  # starts in the tray
+    assert options["commandline"] == ["citeline"]  # starts in the tray
     assert options["dbus-activatable"] is False
     assert "tray" in options["reason"]
 

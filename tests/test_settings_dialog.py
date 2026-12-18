@@ -7,10 +7,10 @@ if not have_display():
 
 from gi.repository import Gtk  # noqa: E402
 
-from teleprompter.settings import SettingsStore  # noqa: E402
-from teleprompter.settings_dialog import SettingsDialog  # noqa: E402
-from teleprompter.script import Script  # noqa: E402
-from teleprompter.window import MainWindow  # noqa: E402
+from citeline.settings import SettingsStore  # noqa: E402
+from citeline.settings_dialog import SettingsDialog  # noqa: E402
+from citeline.script import Script  # noqa: E402
+from citeline.window import MainWindow  # noqa: E402
 
 
 def make_dialog(tmp_path):
@@ -145,7 +145,7 @@ def combo_labels(row):
 
 @pytest.fixture
 def no_models(tmp_path, monkeypatch):
-    monkeypatch.setenv("TELEPROMPTER_MODELS_DIR", str(tmp_path / "models"))
+    monkeypatch.setenv("CITELINE_MODELS_DIR", str(tmp_path / "models"))
     monkeypatch.setattr(SettingsDialog, "mic_monitor_factory", staticmethod(FakeMicMonitor))
 
 
@@ -174,14 +174,14 @@ def test_choosing_a_language_lists_its_models_and_saves(tmp_path, no_models):
 
 
 def test_language_list_covers_every_supported_language(tmp_path, no_models):
-    from teleprompter.speech.model import SUPPORTED_LANGUAGES
+    from citeline.speech.model import SUPPORTED_LANGUAGES
     d, _ = make_dialog(tmp_path)
     assert sorted(d._languages) == sorted(SUPPORTED_LANGUAGES)
     assert "Italiano (Italian)" in combo_labels(d.language_row)
 
 
 def test_installed_model_shows_check_and_can_be_removed(tmp_path, no_models, monkeypatch):
-    from teleprompter.speech import engine, model
+    from citeline.speech import engine, model
     monkeypatch.setattr(engine, "engine_available", lambda: None)  # as if sherpa-onnx is installed
     from tests.test_speech_model import fake_archive
     model.install_from_archive(model.ENGLISH_20M, fake_archive(model.ENGLISH_20M))
@@ -195,7 +195,7 @@ def test_installed_model_shows_check_and_can_be_removed(tmp_path, no_models, mon
 
 
 def test_without_sherpa_installed_models_can_still_be_removed(tmp_path, no_models, monkeypatch):
-    from teleprompter.speech import engine, model
+    from citeline.speech import engine, model
     from tests.test_speech_model import fake_archive
     monkeypatch.setattr(engine, "engine_available", lambda: "sherpa-onnx is not installed")
     model.install_from_archive(model.ENGLISH_20M, fake_archive(model.ENGLISH_20M))
@@ -236,7 +236,7 @@ def test_monitor_choice_keeps_an_unplugged_monitor(tmp_path):
 
 @pytest.fixture
 def lan(monkeypatch):
-    from teleprompter import remote
+    from citeline import remote
     monkeypatch.setattr(remote, "lan_addresses", lambda: ["192.168.1.5", "10.0.0.7"])
 
 
@@ -415,7 +415,7 @@ def test_offset_and_show_time_notify_with_values(tmp_path, fake_mics):
 
 
 def test_monitor_choices_list_every_connected_monitor(tmp_path, fake_mics, monkeypatch):
-    from teleprompter import settings_dialog
+    from citeline import settings_dialog
     monkeypatch.setattr(settings_dialog, "_monitor_choices",
                         lambda: [("eDP-1", "Laptop (eDP-1)"), ("DP-2", "ASUS PA329CV (DP-2)")])
     d, store, changes = dialog_with(tmp_path, fake_mics, dropdown_monitor="DP-2")
@@ -431,7 +431,7 @@ def test_monitor_choices_list_every_connected_monitor(tmp_path, fake_mics, monke
 
 
 def test_real_monitor_choices_have_connectors(tmp_path):
-    from teleprompter.settings_dialog import _monitor_choices
+    from citeline.settings_dialog import _monitor_choices
     for connector, label in _monitor_choices():
         assert connector and label
 
@@ -472,7 +472,7 @@ def test_dialog_scroll_mode_updates_the_editor_buttons(tmp_path, fake_mics):
 # --- firewall check for the phone remote ----------------------------------------------------
 
 def firewall_dialog(tmp_path, monkeypatch, result_for):
-    from teleprompter import firewall
+    from citeline import firewall
     from tests.loop import pump_until
 
     seen = []
@@ -499,7 +499,7 @@ def test_firewall_check_runs_for_the_link(tmp_path, lan, monkeypatch):
 
 
 def test_blocked_firewall_shows_the_command(tmp_path, lan, monkeypatch):
-    from teleprompter import firewall
+    from citeline import firewall
     monkeypatch.setattr(firewall, "in_flatpak", lambda: True)
     d, _ = firewall_dialog(tmp_path, monkeypatch, lambda fw, port: fw.Check(
         fw.BLOCKED, port, "firewalld", "home", "wlp0s20f3", "192.168.0.0/23"))
@@ -519,7 +519,7 @@ def test_blocked_firewall_shows_the_command(tmp_path, lan, monkeypatch):
 
 
 def test_fix_now_outside_the_flatpak(tmp_path, lan, monkeypatch):
-    from teleprompter import firewall
+    from citeline import firewall
     monkeypatch.setattr(firewall, "can_fix_here", lambda result: True)
     d, _ = firewall_dialog(tmp_path, monkeypatch, lambda fw, port: fw.Check(
         fw.BLOCKED, port, "firewalld", "home", "wlp0s20f3", "192.168.0.0/23"))
@@ -528,7 +528,7 @@ def test_fix_now_outside_the_flatpak(tmp_path, lan, monkeypatch):
 
 
 def test_fix_now_runs_pkexec_and_checks_again(tmp_path, lan, monkeypatch):
-    from teleprompter import firewall
+    from citeline import firewall
     from tests.loop import pump_until
     states = iter([firewall.BLOCKED, firewall.OPEN])
     d, seen = firewall_dialog(tmp_path, monkeypatch, lambda fw, port: fw.Check(
@@ -540,7 +540,7 @@ def test_fix_now_runs_pkexec_and_checks_again(tmp_path, lan, monkeypatch):
 
 
 def test_fix_now_cancelled(tmp_path, lan, monkeypatch):
-    from teleprompter import firewall
+    from citeline import firewall
     from tests.loop import pump_until
     d, _ = firewall_dialog(tmp_path, monkeypatch, lambda fw, port: fw.Check(
         fw.BLOCKED, port, "firewalld", "home", "wlp0s20f3", "192.168.0.0/23"))

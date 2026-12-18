@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Teleprompter Flatpak bundle (dist/teleprompter-<version>.flatpak).
+# Builds the Citeline Flatpak bundle (dist/citeline-<version>.flatpak).
 #
 # Needs: flatpak, flatpak-builder, and from Flathub (per-user):
 #   org.gnome.Platform//51 org.gnome.Sdk//51
@@ -9,7 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-APP=io.github.brent_holden.Teleprompter
+APP=io.github.brent_holden.Citeline
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)
 mkdir -p dist
 
@@ -25,9 +25,9 @@ flatpak-builder --user --force-clean --install-deps-from=flathub \
 
 echo "==> Bundle"
 flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-    dist/flatpak-repo "dist/teleprompter-$VERSION.flatpak" $APP
-ls -la "dist/teleprompter-$VERSION.flatpak"
+    dist/flatpak-repo "dist/citeline-$VERSION.flatpak" $APP
+ls -la "dist/citeline-$VERSION.flatpak"
 
 if [ "${1:-}" = "--install" ]; then
-    flatpak install --user -y --reinstall "dist/teleprompter-$VERSION.flatpak"
+    flatpak install --user -y --reinstall "dist/citeline-$VERSION.flatpak"
 fi

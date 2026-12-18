@@ -7,9 +7,9 @@ if not have_display():
 
 from gi.repository import GLib, Gtk  # noqa: E402
 
-from teleprompter.application import Application  # noqa: E402
-from teleprompter.script import Script  # noqa: E402
-from teleprompter.window import MainWindow  # noqa: E402
+from citeline.application import Application  # noqa: E402
+from citeline.script import Script  # noqa: E402
+from citeline.window import MainWindow  # noqa: E402
 from tests.loop import press  # noqa: E402
 
 
@@ -58,7 +58,7 @@ def test_jump_signal_moves_controller():
 
 
 def test_in_window_prompter_follows_voice(tmp_path):
-    from teleprompter.settings import SettingsStore
+    from citeline.settings import SettingsStore
     settings = SettingsStore(path=str(tmp_path / "s.ini"))
     settings.set("scroll_mode", "voice")
     w = MainWindow(settings=settings, script=Script("one two three"))
@@ -76,7 +76,7 @@ def test_in_window_prompter_follows_voice(tmp_path):
 
 
 def test_in_window_time_left(tmp_path):
-    from teleprompter.settings import SettingsStore
+    from citeline.settings import SettingsStore
     settings = SettingsStore(path=str(tmp_path / "s.ini"))
     w = MainWindow(settings=settings, script=Script("word " * 140))
     w._refresh_time()
@@ -84,7 +84,7 @@ def test_in_window_time_left(tmp_path):
 
 
 def test_editor_restores_and_autosaves_the_draft():
-    from teleprompter import library
+    from citeline import library
     from tests.loop import pump_until
     library.save_draft("my saved draft")
     w = MainWindow()
@@ -97,7 +97,7 @@ def test_editor_restores_and_autosaves_the_draft():
 
 
 def test_window_without_editor_keeps_the_draft():
-    from teleprompter import library
+    from citeline import library
     library.save_draft("keep me")
     w = MainWindow(script=Script("one two"))
     w.save_draft_now()
@@ -105,7 +105,7 @@ def test_window_without_editor_keeps_the_draft():
 
 
 def test_open_path_remembers_and_lists_recent(tmp_path):
-    from teleprompter import library
+    from citeline import library
     path = tmp_path / "talk.md"
     path.write_text("hello from a file")
     w = MainWindow()
@@ -122,7 +122,7 @@ def test_open_path_remembers_and_lists_recent(tmp_path):
 
 
 def test_open_path_unreadable_is_forgotten(tmp_path):
-    from teleprompter import library
+    from citeline import library
     bad = tmp_path / "bad.txt"
     bad.write_bytes(b"\xff\xfe")
     library.add_recent(str(bad))
@@ -164,7 +164,7 @@ def test_page_keys_stay_with_the_editor():
 
 
 def test_open_dialog_filters_include_documents():
-    from teleprompter.window import script_file_filters
+    from citeline.window import script_file_filters
 
     filters = script_file_filters()
     assert filters.get_n_items() == 2
@@ -180,9 +180,9 @@ def test_open_dialog_filters_include_documents():
 
 import functools  # noqa: E402
 
-from teleprompter import library  # noqa: E402
-from teleprompter import session as session_module  # noqa: E402
-from teleprompter.settings import SettingsStore  # noqa: E402
+from citeline import library  # noqa: E402
+from citeline import session as session_module  # noqa: E402
+from citeline.settings import SettingsStore  # noqa: E402
 from tests.loop import pump_until  # noqa: E402
 
 
@@ -206,8 +206,8 @@ class FakeMeter:
 @pytest.fixture
 def no_mic(monkeypatch):
     """In-window sessions get a fake level meter and no speech engine."""
-    from teleprompter import window
-    from teleprompter.voice_follow import VoiceFollow
+    from citeline import window
+    from citeline.voice_follow import VoiceFollow
 
     FakeMeter.meters = []
 

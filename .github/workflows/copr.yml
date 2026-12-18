@@ -1,5 +1,5 @@
-# Pushing a v* tag asks COPR (brent-holden/teleprompter) to build the
-# teleprompter package from that tag, and python3-sherpa-onnx too when its
+# Pushing a v* tag asks COPR (brent-holden/citeline) to build the
+# citeline package from that tag, and python3-sherpa-onnx too when its
 # spec changed since the previous tag. COPR checks the tag out itself and
 # runs .copr/Makefile ("make srpm" method). See docs/copr.md.
 #
@@ -26,7 +26,7 @@ permissions:
   contents: read
 
 env:
-  COPR_PROJECT: brent-holden/teleprompter
+  COPR_PROJECT: brent-holden/citeline
 
 jobs:
   copr:
@@ -77,10 +77,10 @@ jobs:
             --commit "$REF" --method make_srpm \
             --spec packaging/copr/python3-sherpa-onnx.spec
 
-      - name: Build teleprompter in COPR
+      - name: Build citeline in COPR
         if: env.COPR_CONFIG != ''
         run: |
           copr-cli buildscm "$COPR_PROJECT" \
             --clone-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" \
             --commit "$REF" --method make_srpm \
-            --spec packaging/teleprompter.spec
+            --spec packaging/citeline.spec

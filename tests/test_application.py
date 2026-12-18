@@ -13,12 +13,12 @@ import sys  # noqa: E402
 
 from gi.repository import Gio, GLib  # noqa: E402
 
-from teleprompter.application import (  # noqa: E402
+from citeline.application import (  # noqa: E402
     ACTIONS, MENU_PLAY, MENU_QUIT, MENU_SHOW, Application,
 )
-from teleprompter.script import Script  # noqa: E402
-from teleprompter.settings import SettingsStore  # noqa: E402
-from teleprompter.tray import SEPARATOR, MenuItem, TrayMenu  # noqa: E402
+from citeline.script import Script  # noqa: E402
+from citeline.settings import SettingsStore  # noqa: E402
+from citeline.tray import SEPARATOR, MenuItem, TrayMenu  # noqa: E402
 
 SCRIPT = Script("one two three four five six seven eight " * 30, "talk.md")
 
@@ -76,11 +76,11 @@ def run_app(settings, steps, unique=False, use_tray=False):
     """Run the app; steps(app) is a generator yielding ms to wait between checks.
 
     unique=True registers it on the session bus (for remote activation tests); set
-    TELEPROMPTER_APP_ID first so it can't collide with a Teleprompter you're running.
+    CITELINE_APP_ID first so it can't collide with a Citeline you're running.
     """
     app = Application(settings=settings, use_tray=use_tray)
     if not unique:
-        # Never hand off to a Teleprompter already running on this desktop's session
+        # Never hand off to a Citeline already running on this desktop's session
         # bus (the test would then pass without running anything).
         app.set_flags(Gio.ApplicationFlags.NON_UNIQUE)
     errors = []
@@ -330,7 +330,7 @@ def _remote_call(port, token, path, payload=None):
     def run():
         req = urllib.request.Request(f"http://127.0.0.1:{port}{path}",
                                      data=None if payload is None else json.dumps(payload).encode(),
-                                     headers={"X-Teleprompter-Token": token})
+                                     headers={"X-Citeline-Token": token})
         with urllib.request.urlopen(req, timeout=10) as resp:
             box["result"] = (resp.status, json.loads(resp.read()))
 
@@ -578,11 +578,11 @@ def test_global_shortcuts_off_in_settings(settings, fake_shortcuts):
 
 
 def test_cli_flag_controls_the_running_instance(settings, tmp_path, monkeypatch):
-    """`teleprompter --faster` from a second process reaches this one."""
+    """`citeline --faster` from a second process reaches this one."""
     if not os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
         pytest.skip("needs a D-Bus session bus (CI runs under dbus-run-session)")
     import uuid
-    monkeypatch.setenv("TELEPROMPTER_APP_ID", f"io.github.brent_holden.TeleprompterTest{uuid.uuid4().hex[:8]}")
+    monkeypatch.setenv("CITELINE_APP_ID", f"io.github.brent_holden.CitelineTest{uuid.uuid4().hex[:8]}")
     repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     env = dict(os.environ, PYTHONPATH=repo)
 
@@ -590,7 +590,7 @@ def test_cli_flag_controls_the_running_instance(settings, tmp_path, monkeypatch)
         app.start_prompter(SCRIPT)
         yield 50
         start = app.dropdown.controller.wpm
-        proc = subprocess.Popen([sys.executable, "-m", "teleprompter.main", "--faster"],
+        proc = subprocess.Popen([sys.executable, "-m", "citeline.main", "--faster"],
                                 cwd=repo, env=env, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, text=True)
         try:
@@ -616,7 +616,7 @@ def test_cli_flag_controls_the_running_instance(settings, tmp_path, monkeypatch)
 @pytest.fixture
 def no_speech_engine(monkeypatch):
     """toggle-voice on a drop-down the action itself creates: never load a model or open a mic."""
-    from teleprompter.speech import engine
+    from citeline.speech import engine
     monkeypatch.setattr(engine, "engine_available", lambda: "not in tests")
 
 
@@ -711,7 +711,7 @@ def test_remote_port_change_moves_the_server(remote_settings):
 
 
 def test_remote_without_any_free_port_reports_the_error(remote_settings, monkeypatch):
-    from teleprompter import remote as remote_module
+    from citeline import remote as remote_module
 
     def no_ports(self):
         raise OSError("no free port in 8765–8774: [Errno 98] Address already in use")
@@ -732,7 +732,7 @@ def test_remote_without_any_free_port_reports_the_error(remote_settings, monkeyp
 
 
 def test_rapid_toggling_leaks_no_servers_or_sessions(remote_settings, fake_shortcuts):
-    from teleprompter import remote as remote_module
+    from citeline import remote as remote_module
 
     started = []
     real_start = remote_module.RemoteServer.start
@@ -777,7 +777,7 @@ def test_remote_request_during_quit_does_not_hang(remote_settings):
         def request():
             import urllib.request
             req = urllib.request.Request(f"http://127.0.0.1:{port}/action", data=b'{"action": "faster"}',
-                                         headers={"X-Teleprompter-Token": token})
+                                         headers={"X-Citeline-Token": token})
             try:
                 urllib.request.urlopen(req, timeout=10).close()
             except Exception:  # noqa: BLE001 - a 503 or a reset connection is fine here
@@ -802,7 +802,7 @@ class StartupTray:
     """Stands in for the StatusNotifierItem (the real menu, no D-Bus)."""
 
     def __init__(self):
-        from teleprompter.tray import MenuItem, TrayMenu
+        from citeline.tray import MenuItem, TrayMenu
         self.menu = TrayMenu([MenuItem(1, "Show Prompter"), MenuItem(2, "Play")])
         self.closed = False
 
@@ -816,7 +816,7 @@ class StartupTray:
 @pytest.fixture
 def fake_tray(monkeypatch):
     """A tray host is present; the tray and the autostart portal are fakes."""
-    import teleprompter.application as application
+    import citeline.application as application
     requests = []
     monkeypatch.setattr(application, "tray_host_available", lambda *a: True)
     monkeypatch.setattr(application.Application, "_start_tray",
@@ -851,7 +851,7 @@ def test_autostart_follows_the_setting(settings, fake_tray):
 
 
 def test_without_a_tray_host_the_editor_opens(settings, monkeypatch):
-    import teleprompter.application as application
+    import citeline.application as application
     monkeypatch.setattr(application, "tray_host_available", lambda *a: False)
     monkeypatch.setattr(application.Application, "autostart_requester", staticmethod(lambda e: None))
 
@@ -906,7 +906,7 @@ def test_startup_does_not_ask_to_set_up_shortcuts(settings, fake_shortcuts):
 
 
 def test_confirmed_shortcuts_are_restored_and_remembered(settings, fake_shortcuts):
-    from teleprompter.settings import SettingsStore
+    from citeline.settings import SettingsStore
     seen = []
 
     def steps(app):
@@ -945,8 +945,8 @@ def test_switching_shortcuts_on_in_settings_sets_them_up(settings, fake_shortcut
 # --- About ----------------------------------------------------------------------------------
 
 def test_tray_menu_has_about_before_quit(settings, monkeypatch):
-    import teleprompter.tray as tray
-    from teleprompter.application import MENU_ABOUT, MENU_QUIT
+    import citeline.tray as tray
+    from citeline.application import MENU_ABOUT, MENU_QUIT
     made = []
 
     class CapturingTray:
@@ -974,7 +974,7 @@ def test_tray_menu_has_about_before_quit(settings, monkeypatch):
 
 
 def test_tray_about_opens_over_the_editor_or_alone(settings, monkeypatch):
-    from teleprompter.application import MENU_ABOUT
+    from citeline.application import MENU_ABOUT
     shown = []
     monkeypatch.setattr(Application, "about_presenter",
                         staticmethod(lambda parent: shown.append(parent) or "dialog"))

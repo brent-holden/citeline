@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.brent_holden.Citeline</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Citeline</name>
+  <summary>Scroll a script at your reading speed</summary>
+  <description>
+    <p>
+      A teleprompter for recording videos and presenting, inspired by
+      Textream for macOS. Paste or open a script, then read it while it
+      scrolls at a steady words-per-minute rate you can adjust on the fly
+      with the slider or the arrow keys.
+    </p>
+    <p>
+      Voice follow listens through your microphone in any of 35 languages, highlights
+      each word as you say it, and scrolls to keep up with you. Speech is
+      recognised offline on your computer; audio never leaves it.
+    </p>
+    <p>
+      Includes fullscreen mode, a 3-second countdown before scrolling
+      starts, click-to-jump within the script, and horizontal/vertical
+      flip for beam-splitter mirror rigs. Typography (font family, size,
+      line spacing, text color) and behavior settings persist between
+      runs.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.brent_holden.Citeline.desktop</launchable>
+  <url type="homepage">https://github.com/brent-holden/citeline</url>
+  <url type="bugtracker">https://github.com/brent-holden/citeline/issues</url>
+  <url type="vcs-browser">https://github.com/brent-holden/citeline</url>
+  <developer id="io.github.brent_holden">
+    <name>Brent Holden</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <branding>
+    <color type="primary" scheme_preference="light">#f6d32d</color>
+    <color type="primary" scheme_preference="dark">#1e1e24</color>
+  </branding>
+  <screenshots>
+    <screenshot type="default">
+      <caption>The editor: paste or open a script, set the speed, and start</caption>
+      <image type="source" width="1240" height="840">https://raw.githubusercontent.com/brent-holden/citeline/main/data/screenshots/editor.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Voice follow: the prompter highlights each word as you say it</caption>
+      <image type="source" width="1520" height="600">https://raw.githubusercontent.com/brent-holden/citeline/main/data/screenshots/dropdown.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Settings for typography, the drop-down prompter and voice follow</caption>
+      <image type="source" width="1280" height="1600">https://raw.githubusercontent.com/brent-holden/citeline/main/data/screenshots/settings.png</image>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="0.7.0" date="2026-12-18">
+      <description>
+        <p>Teleprompter is now called Citeline. Your settings, scripts and
+        downloaded speech models move over the first time it starts.</p>
+      </description>
+    </release>
+    <release version="0.6.0" date="2026-12-18">
+      <description>
+        <p>The phone remote now checks whether your firewall lets phones on your
+        network connect, and if not, shows the command that opens its port to
+        your local network only.</p>
+        <p>The desktop's shortcut dialog no longer appears every time the app
+        starts: set up or change the system-wide shortcuts in Settings. The tray
+        menu has an About box.</p>
+      </description>
+    </release>
+    <release version="0.5.1" date="2026-12-18">
+      <description>
+        <p>Citeline now starts in the system tray, and at login (you can turn
+        that off in Settings). Fixes the tray icon not appearing in the Flatpak
+        when another sandboxed app also has one.</p>
+      </description>
+    </release>
+    <release version="0.5.0" date="2026-12-17">
+      <description>
+        <p>Choose how the script moves: at a fixed speed, only while you talk,
+        or following the words you say, in the drop-down or the fullscreen
+        prompter. Other additions:</p>
+        <ul>
+          <li>Time left and your speaking pace</li>
+          <li>Move the drop-down under your camera, or pick its monitor</li>
+          <li>Markdown formatting, stage cues and section jumping</li>
+          <li>Open speaker notes from PowerPoint and Impress, and Word, Writer and PDF documents</li>
+          <li>System-wide keyboard shortcuts</li>
+          <li>Control it from your phone's browser (off by default)</li>
+          <li>The editor remembers your text and recent scripts</li>
+          <li>Better recognition of names and jargon from your script</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.4.1" date="2026-12-17">
+      <description>
+        <p>Voice follow is now one click from the editor. The microphone is
+        chosen automatically and switches to whichever mic hears you; a live
+        meter shows it's listening, with clear hints if it can't hear you.</p>
+      </description>
+    </release>
+    <release version="0.4.0" date="2026-12-17">
+      <description>
+        <p>Voice follow in 35 languages: pick your language and speech model in
+        Settings, where models can be downloaded and removed. Chinese, Japanese
+        and Thai scripts are followed character by character.</p>
+      </description>
+    </release>
+    <release version="0.3.0" date="2026-12-17">
+      <description>
+        <p>Voice follow (English only): the prompter listens to you, highlights
+        each word as you say it and scrolls to keep up. Speech is recognised
+        offline on your computer. Choose which microphone to use in Settings,
+        with a live level test. Also adds a speed slider to the editor.</p>
+      </description>
+    </release>
+    <release version="0.2.0" date="2026-12-17">
+      <description>
+        <p>Lives in the system tray, and the prompter drops down from the top of
+        the screen above other windows, like Textream.</p>
+      </description>
+    </release>
+    <release version="0.1.0" date="2026-12-17">
+      <description>
+        <p>Initial release: adjustable-speed auto-scroll, editor, fullscreen,
+        countdown, flip for mirror rigs, persistent settings.</p>
+      </description>
+    </release>
+  </releases>
+</component>

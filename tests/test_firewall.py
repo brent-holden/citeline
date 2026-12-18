@@ -5,7 +5,7 @@ import ipaddress
 import pytest
 from gi.repository import Gio, GLib
 
-from teleprompter import firewall
+from citeline import firewall
 from tests.test_shortcuts import bus  # noqa: F401  (private dbus-daemon fixture)
 from tests.test_tray import connect
 
@@ -143,7 +143,7 @@ def test_check_ufw():
                         ufw=lambda: (True, True))
     assert on.state == firewall.MAYBE and on.backend == "ufw"
     assert on.fix_argvs() == [["ufw", "allow", "from", "192.168.0.0/23", "to", "any", "port", "8765",
-                               "proto", "tcp", "comment", "teleprompter"]]
+                               "proto", "tcp", "comment", "citeline"]]
     assert on.undo_argvs() == [["ufw", "delete", "allow", "from", "192.168.0.0/23", "to", "any",
                                 "port", "8765", "proto", "tcp"]]
     unreadable = firewall.check(8765, "192.168.1.20", routes=ROUTES, load=lambda _i: None,

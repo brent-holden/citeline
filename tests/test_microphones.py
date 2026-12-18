@@ -10,8 +10,8 @@ try:
 except (ImportError, ValueError):
     pytest.skip("GStreamer typelib not installed", allow_module_level=True)
 
-from teleprompter.speech import microphones  # noqa: E402
-from teleprompter.speech.microphones import (  # noqa: E402
+from citeline.speech import microphones  # noqa: E402
+from citeline.speech.microphones import (  # noqa: E402
     LevelMeter, Microphone, MicrophoneMonitor, _to_microphone, resolve, source_description,
 )
 from tests.loop import pump_until  # noqa: E402
@@ -93,25 +93,25 @@ class ListMonitor(FakeMonitor):
 
 
 def test_system_default_is_used_as_is():
-    from teleprompter.speech.microphones import choose
+    from citeline.speech.microphones import choose
     c = choose("", ListMonitor([DOCK, BRIO]))
     assert c.source == "pulsesrc" and c.mic == DOCK and c.notice is None
 
 
 def test_explicit_choice():
-    from teleprompter.speech.microphones import choose
+    from citeline.speech.microphones import choose
     c = choose(BRIO.id, ListMonitor([DOCK, BRIO]))
     assert c.mic == BRIO and c.source == f'pulsesrc device="{BRIO.id}"' and c.notice is None
 
 
 def test_unplugged_choice_falls_back_to_system_default():
-    from teleprompter.speech.microphones import choose
+    from citeline.speech.microphones import choose
     c = choose("alsa_input.gone", ListMonitor([DOCK, BRIO]))
     assert c.source == "pulsesrc" and c.mic == DOCK and "isn't connected" in c.notice
 
 
 def test_no_device_list_still_works():
-    from teleprompter.speech.microphones import choose
+    from citeline.speech.microphones import choose
     mon = ListMonitor([])
     mon.available = False
     assert choose("", mon).source == "pulsesrc"
@@ -261,12 +261,12 @@ def test_no_pulse_provider():
     assert not mon.available and mon.list() == [] and mon.default() is None
     mon.start()
     mon.stop()
-    from teleprompter.speech.microphones import choose
+    from citeline.speech.microphones import choose
     assert choose(BRIO.id, mon).source == f'pulsesrc device="{BRIO.id}"'
 
 
 def test_replugged_microphone_is_used_again():
-    from teleprompter.speech.microphones import choose
+    from citeline.speech.microphones import choose
     mics = [DOCK]
     mon = ListMonitor(mics)
     assert choose(BRIO.id, mon).notice                # unplugged: fallback with a notice
@@ -276,7 +276,7 @@ def test_replugged_microphone_is_used_again():
 
 
 def test_unplugged_choice_with_no_default_mic():
-    from teleprompter.speech.microphones import choose
+    from citeline.speech.microphones import choose
     c = choose("alsa_input.gone", ListMonitor([BRIO]))
     assert c.source == "pulsesrc" and c.mic is None and c.notice
 

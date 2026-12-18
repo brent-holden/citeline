@@ -1,6 +1,6 @@
-# Repackages the official sherpa-onnx wheels from PyPI so Teleprompter's
+# Repackages the official sherpa-onnx wheels from PyPI so Citeline's
 # voice follow works from dnf without pip. Built in the COPR project
-# brent-holden/teleprompter; see docs/copr.md.
+# brent-holden/citeline; see docs/copr.md.
 #
 # Two wheels make up the Python package:
 #   sherpa-onnx       the extension module (one wheel per CPython version)

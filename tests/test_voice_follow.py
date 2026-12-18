@@ -13,13 +13,13 @@ if not have_display():
 
 from gi.repository import Gtk  # noqa: E402
 
-from teleprompter import voice_follow as vf  # noqa: E402
-from teleprompter.dropdown import DropdownWindow  # noqa: E402
-from teleprompter.prompt_view import PromptView  # noqa: E402
-from teleprompter.script import Script  # noqa: E402
-from teleprompter.scroll_controller import ScrollController  # noqa: E402
-from teleprompter.settings import SettingsStore  # noqa: E402
-from teleprompter.speech import model  # noqa: E402
+from citeline import voice_follow as vf  # noqa: E402
+from citeline.dropdown import DropdownWindow  # noqa: E402
+from citeline.prompt_view import PromptView  # noqa: E402
+from citeline.script import Script  # noqa: E402
+from citeline.scroll_controller import ScrollController  # noqa: E402
+from citeline.settings import SettingsStore  # noqa: E402
+from citeline.speech import model  # noqa: E402
 from tests.loop import pump_for  # noqa: E402
 
 TEXT = ("Good morning everyone, and thanks for joining. Today I want to walk you through "
@@ -330,7 +330,7 @@ def test_dropdown_shows_fallback_notice_and_follows_settings(dropdown):
 # --- language / model ----------------------------------------------------------------------
 
 def test_model_switch_while_listening_uses_a_new_recognizer():
-    from teleprompter.speech.model import CHINESE_SMALL, ENGLISH_20M
+    from citeline.speech.model import CHINESE_SMALL, ENGLISH_20M
     view, controller = make_view()
     voice = make_voice(view, controller)
     voice.start()
@@ -344,7 +344,7 @@ def test_model_switch_while_listening_uses_a_new_recognizer():
 
 
 def test_dropdown_follows_language_setting(dropdown):
-    from teleprompter.speech.model import MULTILINGUAL
+    from citeline.speech.model import MULTILINGUAL
     dropdown.settings.set("voice_language", "it")
     dropdown.apply_settings()
     assert dropdown.voice.spec is MULTILINGUAL and dropdown.voice.language == "it"
@@ -361,7 +361,7 @@ class Clock:
 
 
 def dock_voice(statuses, levels=None):
-    from teleprompter.speech.microphones import Choice, Microphone
+    from citeline.speech.microphones import Choice, Microphone
     dock = Microphone("dock.iec958", "Logi Dock Digital Stereo (IEC958)", True)
     clock = Clock()
     view, controller = make_view()
@@ -564,7 +564,7 @@ class RealisticListener(FakeListener):
 
 
 def test_switching_model_during_a_download_ignores_the_old_download(monkeypatch):
-    from teleprompter.speech.model import ENGLISH_20M, RUSSIAN_SMALL
+    from citeline.speech.model import ENGLISH_20M, RUSSIAN_SMALL
     installed = {RUSSIAN_SMALL.id}
     jobs = fake_downloads(monkeypatch, installed)
     view, controller = make_view()
@@ -585,7 +585,7 @@ def test_switching_model_during_a_download_ignores_the_old_download(monkeypatch)
 
 
 def test_switching_to_a_missing_model_while_listening_downloads_it(monkeypatch):
-    from teleprompter.speech.model import CHINESE_SMALL
+    from citeline.speech.model import CHINESE_SMALL
     jobs = fake_downloads(monkeypatch, {model.ENGLISH_20M.id})
     view, controller = make_view()
     voice = make_voice(view, controller)

@@ -52,7 +52,23 @@ def test_every_module_imports():
     names = [m.name for m in pkgutil.walk_packages(citeline.__path__, "citeline.")]
     assert "citeline.i18n" in names and "citeline.speech.listener" in names
     for name in names:
-        importlib.import_module(name)
+        try:
+            importlib.import_module(name)
+        except ValueError as exc:
+            # GStreamer is optional (the deb only recommends it): the modules
+            # that need it may not import without its typelib, nothing else.
+            if "Gst" not in str(exc) or _have_gst():
+                raise
+
+
+def _have_gst() -> bool:
+    import gi
+
+    try:
+        gi.require_version("Gst", "1.0")
+    except ValueError:
+        return False
+    return True
 
 
 def test_untranslated_is_english():

@@ -54,3 +54,16 @@ def test_jump_signal_moves_controller():
     w.prompt_view.render(Gtk.Snapshot(), 800, 600)
     w.prompt_view.emit("jump-requested", 0.5)
     assert w.controller.progress_fraction == pytest.approx(0.5)
+
+
+def test_open_dialog_filters_include_documents():
+    from teleprompter.window import script_file_filters
+
+    filters = script_file_filters()
+    assert filters.get_n_items() == 2
+    first = filters.get_item(0)
+    assert first.get_name() == "Scripts and documents"
+    name, rules = first.to_gvariant().unpack()
+    patterns = {value.replace("[", "").replace("]", "")[2::2] for kind, value in rules if kind == 0}
+    assert patterns >= {"txt", "md", "pptx", "docx", "odt", "odp", "pdf"}
+    assert "application/pdf" in {value for kind, value in rules if kind == 1}

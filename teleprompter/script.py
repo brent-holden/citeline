@@ -21,11 +21,17 @@ class Script:
 
     @classmethod
     def from_file(cls, path: str) -> "Script":
-        """Load a UTF-8 script file.
+        """Load a UTF-8 script file, or a presentation/document.
 
-        Raises ScriptError (mentioning the path) if the file is missing,
-        unreadable, or not valid UTF-8.
+        .pptx, .odp, .docx, .odt and .pdf go through
+        teleprompter.importers.load_document; anything else is read as UTF-8
+        text. Raises ScriptError (mentioning the path) if the file is
+        missing, unreadable, not valid UTF-8, or a document that can't be read.
         """
+        from teleprompter import importers  # imports this module
+
+        if importers.is_document(path):
+            return importers.load_document(path)
         try:
             with open(path, "r", encoding="utf-8") as f:
                 text = f.read()

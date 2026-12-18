@@ -38,7 +38,13 @@ Built with Python, GTK 4 and libadwaita, so it looks at home on GNOME and Fedora
 - **Typography** — font family, size, line spacing, text color — on an
   always-dark background regardless of desktop theme, persisted between runs
   along with speed and flip settings
-- Paste a script into the editor, or open `.txt` / `.md` files
+- Paste a script into the editor, or open `.txt` / `.md` files — or a
+  **presentation or document**: PowerPoint `.pptx` and LibreOffice `.odp`
+  decks become a script of their **speaker notes**, one section per slide
+  starting with a `[Slide N]` line (voice follow skips `[...]` cues; a deck
+  with no notes at all uses the text on the slides instead). Word `.docx`,
+  LibreOffice `.odt` and `.pdf` files open as their text. See
+  [Opening documents](#opening-documents).
 
 ## Install
 
@@ -75,8 +81,8 @@ python3 -m pip install --user --break-system-packages sherpa-onnx   # for voice 
 ```
 
 The deb depends on `python3`, `python3-gi`, `gir1.2-gtk-4.0`, `gir1.2-adw-1`
-and `libx11-6`, installed automatically; GStreamer (for the microphone) is
-recommended.
+and `libx11-6`, installed automatically; GStreamer (for the microphone) and
+Poppler (for opening PDFs) are recommended.
 
 ### Flatpak
 
@@ -94,6 +100,7 @@ access (only used to download speech models).
 ```bash
 # Fedora
 sudo dnf install python3-gobject gtk4 libadwaita
+sudo dnf install poppler-glib   # optional: open PDFs as scripts
 # macOS (for development)
 brew install pygobject gtk4 libadwaita
 
@@ -103,6 +110,25 @@ teleprompter                     # opens the editor to paste a script
 ```
 
 `TELEPROMPTER_DEMO=1 teleprompter` drops down a built-in sample script.
+
+## Opening documents
+
+*Open Script* (and `teleprompter FILE`) accept:
+
+| File | What becomes the script |
+|---|---|
+| `.txt`, `.md` | The file as-is (UTF-8) |
+| `.pptx` (PowerPoint), `.odp` (Impress) | Speaker/presenter notes, in slide order, each slide starting with `[Slide N]`; slide text if the deck has no notes |
+| `.docx` (Word), `.odt` (Writer) | The paragraphs (footnotes and comments left out) |
+| `.pdf` | The text of each page (needs Poppler, below) |
+
+Office files are read directly (no LibreOffice needed). PDFs use the Poppler
+GObject bindings (`poppler-glib` on Fedora, `gir1.2-poppler-0.18` on
+Ubuntu/Debian — recommended by the RPM and deb) or, failing that, the
+`pdftotext` command (`poppler-utils`). The Flatpak doesn't include Poppler
+yet, so it opens every format except PDF. Edit
+the imported text in the editor as usual; the original file isn't changed.
+Files over 200 MB or with more than 5 MB of text are refused.
 
 ## Voice follow
 
@@ -220,7 +246,9 @@ python3 -m pytest -v
 ```
 
 The core logic (`Script`, `ScrollController`, `Countdown`, `SettingsStore`,
-drop-down placement maths, the speech-to-script matcher and model installer)
+drop-down placement maths, the speech-to-script matcher and model installer,
+the document importers — on `.pptx`/`.docx`/`.odt`/`.odp` files built in the
+test, and a PDF drawn with cairo, read with each installed Poppler backend)
 is fully unit-tested headless; real speech recognition is tested on the
 model's recorded sample clips (needs `sherpa-onnx` and the model under
 `~/.cache/teleprompter/test-models/` or `$TELEPROMPTER_TEST_MODELS`, else
@@ -268,7 +296,7 @@ Planned on the same foundation (see
 [`docs/superpowers/specs/2026-12-16-linux-teleprompter-classic-design.md`](docs/superpowers/specs/2026-12-16-linux-teleprompter-classic-design.md)):
 
 - Remote control / Director mode (browser-based script editing)
-- `.pptx` presenter-notes import, multi-page scripts
+- Multi-page scripts
 
 ## Credits
 

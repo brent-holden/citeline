@@ -23,7 +23,8 @@ jobs:
             xorg-x11-server-Xvfb xorg-x11-xauth google-noto-sans-fonts \
             mesa-libGLES mesa-libEGL mesa-dri-drivers dbus-daemon dbus-tools \
             desktop-file-utils libappstream-glib \
-            python3-pip gstreamer1 gstreamer1-plugins-base gstreamer1-plugins-good bzip2
+            python3-pip gstreamer1 gstreamer1-plugins-base gstreamer1-plugins-good bzip2 \
+            poppler-glib poppler-utils python3-cairo pango
           dbus-uuidgen > /etc/machine-id
           # Voice follow's recogniser isn't packaged for Fedora; tests use the PyPI wheel
           python3 -m pip install sherpa-onnx

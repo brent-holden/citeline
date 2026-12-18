@@ -359,9 +359,9 @@ class PromptSession:
         if remaining is None:
             self._countdown_source = None
             self.countdown_active = False
+            self._start_running()  # before hiding it, so views see it running
             if self.on_countdown:
                 self.on_countdown(None)
-            self._start_running()
             self._changed()
             return GLib.SOURCE_REMOVE
         if self.on_countdown:
@@ -372,9 +372,9 @@ class PromptSession:
         if self._countdown_source is not None:
             GLib.source_remove(self._countdown_source)
             self._countdown_source = None
-        if self.countdown_active and self.on_countdown:
-            self.on_countdown(None)
-        self.countdown_active = False
+        was_active, self.countdown_active = self.countdown_active, False
+        if was_active and self.on_countdown:
+            self.on_countdown(None)  # (no longer running when the view hears it)
 
     def _sample_pace(self) -> None:
         now = self._clock()
@@ -395,8 +395,12 @@ class PromptSession:
 
     def _activity_failed(self, message: str) -> None:
         self.activity_error = message
+        if self.mode == ACTIVATED:  # can't scroll without the mic: stop, like voice errors
+            self._running = False
+            self.controller.pause()
         if self.on_voice_status:
             self.on_voice_status("error", f"Couldn't open the microphone: {message}")
+        self._changed()
 
     def _level(self, level: float) -> None:
         if self.on_level:

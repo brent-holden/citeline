@@ -328,3 +328,142 @@ def test_global_shortcuts_switch_saves_and_lists_the_keys(tmp_path):
     row = d.global_shortcuts_switch.get_ancestor(Adw.ActionRow)
     assert "Ctrl+Alt+Space" in row.get_subtitle()
     assert "Ctrl+Alt+P" in row.get_subtitle()
+
+
+# --- audit: prompter and behaviour settings (not voice) --------------------------------------------
+
+def dialog_with(tmp_path, fake_mics, **values):
+    store = SettingsStore(path=str(tmp_path / "s.ini"))
+    for key, value in values.items():
+        store.set(key, value)
+    changes = []
+    d = SettingsDialog(store, on_change=lambda k, v: changes.append((k, v)))
+    return d, store, changes
+
+
+def test_dialog_opens_showing_the_saved_values(tmp_path, fake_mics):
+    d, _, changes = dialog_with(tmp_path, fake_mics, display_mode="window", dropdown_width=900,
+                                dropdown_height=300, dropdown_font_size=40, dropdown_offset=-150,
+                                show_time=False, scroll_mode="activated", countdown_enabled=False,
+                                default_wpm=175)
+    assert d._modes[d.display_mode_drop.get_selected()][0] == "window"
+    assert d.dropdown_width_spin.get_value() == 900
+    assert d.dropdown_height_spin.get_value() == 300
+    assert d.dropdown_font_spin.get_value() == 40
+    assert d.offset_spin.get_value() == -150
+    assert not d.show_time_switch.get_active()
+    assert d._scroll_modes[d.scroll_mode_drop.get_selected()] == "activated"
+    assert not d.voice_switch.get_active()
+    assert not d.countdown_switch.get_active()
+    assert d.default_wpm_spin.get_value() == 175
+    assert changes == []                         # opening changes nothing
+
+
+def test_voice_saved_mode_turns_the_voice_switch_on(tmp_path, fake_mics):
+    d, _, changes = dialog_with(tmp_path, fake_mics, scroll_mode="voice")
+    assert d.voice_switch.get_active()
+    assert d._scroll_modes[d.scroll_mode_drop.get_selected()] == "voice"
+    assert changes == []
+
+
+def test_voice_switch_on_from_while_i_talk_goes_to_voice_and_off_to_speed(tmp_path, fake_mics):
+    d, store, changes = dialog_with(tmp_path, fake_mics, scroll_mode="activated")
+    d.voice_switch.set_active(True)
+    assert store.get("scroll_mode") == "voice"
+    d.voice_switch.set_active(False)
+    assert store.get("scroll_mode") == "speed"   # the switch is a shortcut, not a toggle back
+    assert [v for k, v in changes if k == "scroll_mode"] == ["voice", "speed"]
+
+
+def test_display_mode_and_size_settings_save_and_notify(tmp_path, fake_mics):
+    d, store, changes = dialog_with(tmp_path, fake_mics)
+    d.display_mode_drop.set_selected(1)
+    d.dropdown_width_spin.set_value(1000)
+    d.dropdown_height_spin.set_value(400)
+    d.dropdown_font_spin.set_value(36)
+    saved = SettingsStore(path=store.path)
+    assert saved.get("display_mode") == "window"
+    assert (saved.get("dropdown_width"), saved.get("dropdown_height")) == (1000, 400)
+    assert saved.get("dropdown_font_size") == 36
+    assert [k for k, _ in changes] == ["display_mode", "dropdown_width", "dropdown_height",
+                                       "dropdown_font_size"]
+
+
+def test_sizes_and_offset_are_clamped_to_their_ranges(tmp_path, fake_mics):
+    d, store, _ = dialog_with(tmp_path, fake_mics)
+    d.offset_spin.set_value(99999)
+    assert store.get("dropdown_offset") == 4000
+    d.offset_spin.set_value(-99999)
+    assert store.get("dropdown_offset") == -4000
+    d.dropdown_width_spin.set_value(10)
+    assert store.get("dropdown_width") == 360
+    d.default_wpm_spin.set_value(1000)
+    assert store.get("default_wpm") == 400
+
+
+def test_out_of_range_saved_offset_shows_clamped(tmp_path, fake_mics):
+    d, _, _ = dialog_with(tmp_path, fake_mics, dropdown_offset=9000)
+    assert d.offset_spin.get_value() == 4000
+
+
+def test_offset_and_show_time_notify_with_values(tmp_path, fake_mics):
+    d, store, changes = dialog_with(tmp_path, fake_mics)
+    d.offset_spin.set_value(120)
+    d.show_time_switch.set_active(False)
+    assert ("dropdown_offset", 120) in changes and ("show_time", False) in changes
+    assert SettingsStore(path=store.path).get("show_time") is False
+
+
+def test_monitor_choices_list_every_connected_monitor(tmp_path, fake_mics, monkeypatch):
+    from teleprompter import settings_dialog
+    monkeypatch.setattr(settings_dialog, "_monitor_choices",
+                        lambda: [("eDP-1", "Laptop (eDP-1)"), ("DP-2", "ASUS PA329CV (DP-2)")])
+    d, store, changes = dialog_with(tmp_path, fake_mics, dropdown_monitor="DP-2")
+    model = d.monitor_drop.get_model()
+    names = [model.get_string(i) for i in range(model.get_n_items())]
+    assert names == ["The one under the pointer", "Laptop (eDP-1)", "ASUS PA329CV (DP-2)"]
+    assert d.monitor_drop.get_selected() == 2
+    d.monitor_drop.set_selected(1)
+    assert store.get("dropdown_monitor") == "eDP-1"
+    assert ("dropdown_monitor", "eDP-1") in changes
+    d.monitor_drop.set_selected(0)
+    assert store.get("dropdown_monitor") == ""
+
+
+def test_real_monitor_choices_have_connectors(tmp_path):
+    from teleprompter.settings_dialog import _monitor_choices
+    for connector, label in _monitor_choices():
+        assert connector and label
+
+
+def test_dialog_changes_reach_the_live_in_window_session(tmp_path, fake_mics):
+    store = SettingsStore(path=str(tmp_path / "s.ini"))
+    store.set("countdown_enabled", False)
+    w = MainWindow(settings=store, script=Script("word " * 140))
+    d = SettingsDialog(store, on_change=w._on_setting_changed)
+    w.start_playback()
+    d.show_time_switch.set_active(False)
+    assert not w.time_label.get_visible()
+    d.default_wpm_spin.set_value(280)
+    assert store.get("default_wpm") == 280
+    assert w.controller.is_playing
+
+
+def test_scroll_mode_from_the_dialog_switches_the_live_session(tmp_path, fake_mics):
+    store = SettingsStore(path=str(tmp_path / "s.ini"))
+    w = MainWindow(settings=store, script=Script("one two three"))
+    w.session.voice._engine_check = lambda: "not in tests"
+    d = SettingsDialog(store, on_change=w._on_setting_changed)
+    d.scroll_mode_drop.set_selected(2)
+    assert w.session.mode == "voice" and w.mic_button.get_active()
+    d.voice_switch.set_active(False)
+    assert w.session.mode == "speed" and not w.mic_button.get_active()
+
+
+def test_dialog_scroll_mode_updates_the_editor_buttons(tmp_path, fake_mics):
+    store = SettingsStore(path=str(tmp_path / "s.ini"))
+    w = MainWindow(settings=store)
+    d = SettingsDialog(store, on_change=w._on_setting_changed)
+    d.scroll_mode_drop.set_selected(1)
+    assert w.mode_buttons["activated"].get_active()
+    assert store.get("scroll_mode") == "activated"

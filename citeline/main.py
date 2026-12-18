@@ -7,7 +7,7 @@ import sys
 from citeline.script import Script, ScriptError
 
 DEMO_TEXT = """\
-Welcome to Citeline Classic.
+Welcome to Citeline.
 
 This is a sample script so you can try the prompter right away.
 Press Space to pause and resume, and the Up and Down arrow keys to

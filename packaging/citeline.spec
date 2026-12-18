@@ -90,14 +90,14 @@ appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/%{app_id}.meta
 * Fri Dec 18 2026 Brent Holden - 0.7.0-1
 - Renamed from Teleprompter to Citeline (app ID io.github.brent_holden.Citeline,
   command citeline); settings, scripts and speech models move over on first start
-
-* Fri Dec 18 2026 Brent Holden - 0.6.0-1
-- Phone remote: Settings checks whether the firewall lets your network in,
-  and shows the command (or Fix Now) that opens the port to the local network
-- README explains how the phone remote works
-- System-wide shortcuts no longer pop up the desktop's dialog at every start:
-  set them up (or change them) in Settings → System-wide shortcuts
-- About in the tray menu; standard on/off switches in Settings
+- Editor main menu (Settings, Keyboard Shortcuts, About) and a Keyboard
+  Shortcuts window (Ctrl+?)
+- Phone remote: firewall check, with the command that opens the port to the
+  local network only
+- System-wide shortcuts are set up from Settings instead of at every start
+- About window; Settings uses standard switch rows
+- Countdown follows the clock; window casts at fractional scales show the
+  whole window
 
 * Fri Dec 18 2026 Brent Holden - 0.5.1-1
 - Fix the missing tray icon in the Flatpak when another sandboxed app has one

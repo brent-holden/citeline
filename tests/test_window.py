@@ -161,3 +161,16 @@ def test_page_keys_stay_with_the_editor():
     w = MainWindow()  # editor, no prompter
     assert press(w, "Page_Down") is False
     assert press(w, "Page_Up") is False
+
+
+def test_open_dialog_filters_include_documents():
+    from teleprompter.window import script_file_filters
+
+    filters = script_file_filters()
+    assert filters.get_n_items() == 2
+    first = filters.get_item(0)
+    assert first.get_name() == "Scripts and documents"
+    name, rules = first.to_gvariant().unpack()
+    patterns = {value.replace("[", "").replace("]", "")[2::2] for kind, value in rules if kind == 0}
+    assert patterns >= {"txt", "md", "pptx", "docx", "odt", "odp", "pdf"}
+    assert "application/pdf" in {value for kind, value in rules if kind == 1}

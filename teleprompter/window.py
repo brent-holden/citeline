@@ -5,8 +5,9 @@ import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 
-from gi.repository import Adw, Gdk, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
+from teleprompter import importers  # noqa: E402
 from teleprompter import library  # noqa: E402
 from teleprompter import session as modes  # noqa: E402
 from teleprompter import voice_follow  # noqa: E402
@@ -23,6 +24,21 @@ WPM_STEP = 10
 CONTROLS_HIDE_DELAY_S = 3.0
 DRAFT_SAVE_DELAY_MS = 1000
 TIME_REFRESH_MS = 500
+
+
+def script_file_filters() -> Gio.ListStore:
+    """Open-dialog filters: scripts and documents (default), then all files."""
+    scripts = Gtk.FileFilter(name="Scripts and documents")
+    for mime in ("text/plain", "text/markdown", *importers.MIME_TYPES):
+        scripts.add_mime_type(mime)
+    for ext in ("txt", "md", *(e.lstrip(".") for e in importers.DOCUMENT_TYPES)):
+        scripts.add_suffix(ext)
+    everything = Gtk.FileFilter(name="All files")
+    everything.add_pattern("*")
+    filters = Gio.ListStore.new(Gtk.FileFilter)
+    filters.append(scripts)
+    filters.append(everything)
+    return filters
 
 
 class MainWindow(Adw.ApplicationWindow):
@@ -757,7 +773,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.open_file_dialog()
 
     def open_file_dialog(self) -> None:
-        dialog = Gtk.FileDialog()
+        dialog = Gtk.FileDialog(filters=script_file_filters())
         dialog.open(self, None, self._on_open_response, None)
 
     def _on_open_response(self, dialog, result) -> None:

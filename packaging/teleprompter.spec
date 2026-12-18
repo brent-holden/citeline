@@ -20,6 +20,10 @@ BuildRequires:  python3-pytest
 # the tray's D-Bus tests run on a private bus
 BuildRequires:  dbus-daemon
 BuildRequires:  desktop-file-utils
+# PDF import tests (both backends; the test builds its PDF with cairo)
+BuildRequires:  poppler-glib
+BuildRequires:  poppler-utils
+BuildRequires:  python3-cairo
 BuildRequires:  libappstream-glib
 
 Requires:       python3-gobject
@@ -39,6 +43,8 @@ Recommends:     python3-sherpa-onnx
 Recommends:     gstreamer1-plugins-base
 Recommends:     gstreamer1-plugins-good
 Recommends:     pipewire-pulseaudio
+# Opening PDFs as scripts (Poppler bindings; pdftotext is the fallback)
+Recommends:     poppler-glib
 
 %description
 A teleprompter for recording videos and presenting, inspired by Textream

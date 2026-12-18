@@ -316,3 +316,15 @@ def _descendants(widget):
         yield child
         yield from _descendants(child)
         child = child.get_next_sibling()
+
+
+def test_global_shortcuts_switch_saves_and_lists_the_keys(tmp_path):
+    d, store = make_dialog(tmp_path)
+    assert d.global_shortcuts_switch.get_active() is True  # on by default
+    d.global_shortcuts_switch.set_active(False)
+    assert store.get("global_shortcuts") is False
+    from gi.repository import Adw
+
+    row = d.global_shortcuts_switch.get_ancestor(Adw.ActionRow)
+    assert "Ctrl+Alt+Space" in row.get_subtitle()
+    assert "Ctrl+Alt+P" in row.get_subtitle()

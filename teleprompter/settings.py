@@ -36,6 +36,8 @@ DEFAULTS: dict = {
     "remote_enabled": False,
     "remote_port": 8765,
     "remote_token": "",
+    # System-wide keyboard shortcuts through the desktop portal (shortcuts.py)
+    "global_shortcuts": True,
 }
 
 _GROUP = "Settings"

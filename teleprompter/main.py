@@ -1,5 +1,6 @@
 """Entry point for the teleprompter application."""
 
+import argparse
 import os
 import sys
 
@@ -20,6 +21,53 @@ ready to record. Happy reading!
 """
 
 
+# CLI flag -> application action (application.ACTIONS), sent to the running
+# instance: bind these to keys in GNOME Settings if global shortcuts aren't available.
+CONTROL_FLAGS = {
+    "--toggle": ("toggle-prompter", "show or hide the prompter"),
+    "--play-pause": ("play-pause", "play or pause (shows the prompter if hidden)"),
+    "--faster": ("faster", "scroll 10 wpm faster"),
+    "--slower": ("slower", "scroll 10 wpm slower"),
+    "--restart": ("restart", "back to the start of the script"),
+    "--toggle-voice": ("toggle-voice", "voice follow on/off"),
+}
+
+
+def parse_args(args) -> argparse.Namespace:
+    """script (path or None) and action (application action name or None)."""
+    parser = argparse.ArgumentParser(
+        prog="teleprompter",
+        description="A teleprompter that drops down from the top of the screen.",
+        epilog="The control flags act on the running Teleprompter (starting it if it "
+               "isn't running), so you can bind them to keyboard shortcuts.",
+    )
+    parser.add_argument("script", nargs="?", help="a .txt or .md script to load and start")
+    controls = parser.add_mutually_exclusive_group()
+    for flag, (action, help_text) in CONTROL_FLAGS.items():
+        controls.add_argument(flag, dest="action", action="store_const", const=action,
+                              help=help_text)
+    parsed = parser.parse_args(args)
+    if parsed.script and parsed.action:
+        parser.error("a control flag can't be combined with a script")
+    return parsed
+
+
+def send_action(app, action: str) -> bool:
+    """Activate action in the already-running instance; False if none is running."""
+    from gi.repository import GLib
+
+    try:
+        app.register(None)
+    except GLib.Error as exc:
+        print(f"error: couldn't reach the session bus: {exc.message}", file=sys.stderr)
+        return False
+    if not app.get_is_remote():
+        return False
+    app.activate_action(action, None)
+    app.get_dbus_connection().flush_sync(None)
+    return True
+
+
 def main(argv=None) -> int:
     """Run the teleprompter. Accepts an optional path to a script file."""
     from teleprompter.overlay import want_x11_backend
@@ -33,11 +81,11 @@ def main(argv=None) -> int:
 
     from teleprompter.application import Application
 
-    args = sys.argv[1:] if argv is None else argv
+    args = parse_args(sys.argv[1:] if argv is None else argv)
     script = None
-    if args:
+    if args.script:
         try:
-            script = Script.from_file(args[0])
+            script = Script.from_file(args.script)
         except ScriptError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 1
@@ -45,6 +93,9 @@ def main(argv=None) -> int:
         script = Script(text=DEMO_TEXT, name="Demo")
 
     app = Application(script=script, settings=settings)
+    if args.action and send_action(app, args.action):
+        return 0
+    # Nothing running yet: start normally (there's no script to act on yet).
     return app.run([])
 
 

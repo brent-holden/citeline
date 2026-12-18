@@ -7,10 +7,14 @@ from tests.display_check import have_display  # noqa: E402
 if not have_display():
     pytest.skip("no display", allow_module_level=True)
 
+import os  # noqa: E402
+import subprocess  # noqa: E402
+import sys  # noqa: E402
+
 from gi.repository import Gio, GLib  # noqa: E402
 
 from teleprompter.application import (  # noqa: E402
-    MENU_PLAY, MENU_QUIT, MENU_SHOW, Application,
+    ACTIONS, MENU_PLAY, MENU_QUIT, MENU_SHOW, Application,
 )
 from teleprompter.script import Script  # noqa: E402
 from teleprompter.settings import SettingsStore  # noqa: E402
@@ -34,12 +38,38 @@ class FakeTray:
         pass
 
 
-def run_app(settings, steps):
-    """Run the app; steps(app) is a generator yielding ms to wait between checks."""
+class FakeShortcuts:
+    """Stands in for the portal session (its protocol is tested in test_shortcuts.py)."""
+
+    made = []
+
+    def __init__(self, callbacks):
+        self.callbacks = callbacks
+        self.closed = False
+        FakeShortcuts.made.append(self)
+
+    def close(self):
+        self.closed = True
+
+
+@pytest.fixture(autouse=True)
+def fake_shortcuts(monkeypatch):
+    FakeShortcuts.made = []
+    monkeypatch.setattr(Application, "shortcuts_factory", staticmethod(FakeShortcuts))
+    return FakeShortcuts
+
+
+def run_app(settings, steps, unique=False):
+    """Run the app; steps(app) is a generator yielding ms to wait between checks.
+
+    unique=True registers it on the session bus (for remote activation tests); set
+    TELEPROMPTER_APP_ID first so it can't collide with a Teleprompter you're running.
+    """
     app = Application(settings=settings, use_tray=False)
-    # Never hand off to a Teleprompter already running on this desktop's session bus
-    # (the test would then pass without running anything).
-    app.set_flags(Gio.ApplicationFlags.NON_UNIQUE)
+    if not unique:
+        # Never hand off to a Teleprompter already running on this desktop's session
+        # bus (the test would then pass without running anything).
+        app.set_flags(Gio.ApplicationFlags.NON_UNIQUE)
     errors = []
     finished = []
 
@@ -319,6 +349,63 @@ def test_remote_is_off_by_default(settings):
     run_app(settings, steps)
 
 
+# --- actions: global shortcuts and CLI control ------------------------------------------
+
+
+def test_actions_drive_the_dropdown(settings):
+    def steps(app):
+        assert set(ACTIONS) <= set(app.list_actions())
+        app.start_prompter(SCRIPT)
+        yield 600
+        dropdown = app.dropdown
+        dropdown.voice._engine_check = lambda: "not in tests"  # never open a real mic
+        start = dropdown.controller.wpm
+        app.activate_action("faster", None)
+        assert dropdown.controller.wpm == start + 10
+        app.activate_action("slower", None)
+        app.activate_action("slower", None)
+        assert dropdown.controller.wpm == start - 10
+        assert app.editor.editor_speed.get_value() == start - 10  # editor follows
+        yield 300
+        assert dropdown.controller.progress_fraction > 0
+        app.activate_action("restart", None)
+        assert dropdown.controller.progress_fraction == 0
+        assert dropdown.is_running
+        app.activate_action("play-pause", None)  # shown and playing -> pause, stays down
+        assert not dropdown.is_running
+        assert dropdown.state == "shown"
+        app.activate_action("toggle-prompter", None)  # hide
+        yield 600
+        assert dropdown.state == "hidden"
+        app.activate_action("play-pause", None)  # hidden -> slide down and play
+        yield 600
+        assert dropdown.state == "shown"
+        assert dropdown.is_running
+        app.activate_action("toggle-prompter", None)
+        yield 600
+        app.activate_action("toggle-prompter", None)  # show again
+        yield 600
+        assert dropdown.state == "shown"
+        app.activate_action("toggle-voice", None)
+        assert dropdown.voice_mode
+        app.activate_action("toggle-voice", None)
+        assert not dropdown.voice_mode
+
+    run_app(settings, steps)
+
+
+def test_actions_create_the_dropdown_if_needed(settings):
+    def steps(app):
+        assert app.dropdown is None
+        start = settings.get("default_wpm")
+        app.activate_action("faster", None)
+        assert app.dropdown is not None
+        assert app.dropdown.controller.wpm == start + 10
+        yield 10
+
+    run_app(settings, steps)
+
+
 def test_enabling_the_setting_starts_the_remote_and_disabling_stops_it(remote_settings):
     def steps(app):
         assert app.remote is None
@@ -438,3 +525,69 @@ def test_remote_port_in_use_is_reported(remote_settings):
         run_app(remote_settings, steps)
     finally:
         blocker.close()
+
+
+def test_global_shortcuts_follow_the_setting(settings, fake_shortcuts):
+    def steps(app):
+        assert len(fake_shortcuts.made) == 1  # on by default, started at startup
+        shortcuts = fake_shortcuts.made[0]
+        assert app.global_shortcuts is shortcuts
+        assert sorted(shortcuts.callbacks) == sorted(ACTIONS)
+        start = settings.get("default_wpm")
+        shortcuts.callbacks["faster"]()  # a key press arrives from the portal
+        assert app.dropdown.controller.wpm == start + 10
+        settings.set("global_shortcuts", False)
+        app.settings_changed("global_shortcuts")
+        assert shortcuts.closed
+        assert app.global_shortcuts is None
+        settings.set("global_shortcuts", True)
+        app.settings_changed("global_shortcuts")
+        assert len(fake_shortcuts.made) == 2
+        assert not fake_shortcuts.made[1].closed
+        yield 10
+
+    run_app(settings, steps)
+    assert fake_shortcuts.made[1].closed  # closed on shutdown
+
+
+def test_global_shortcuts_off_in_settings(settings, fake_shortcuts):
+    settings.set("global_shortcuts", False)
+
+    def steps(app):
+        assert fake_shortcuts.made == []
+        assert app.global_shortcuts is None
+        yield 10
+
+    run_app(settings, steps)
+
+
+def test_cli_flag_controls_the_running_instance(settings, tmp_path, monkeypatch):
+    """`teleprompter --faster` from a second process reaches this one."""
+    import uuid
+    monkeypatch.setenv("TELEPROMPTER_APP_ID", f"io.github.brent_holden.TeleprompterTest{uuid.uuid4().hex[:8]}")
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONPATH=repo)
+
+    def steps(app):
+        app.start_prompter(SCRIPT)
+        yield 50
+        start = app.dropdown.controller.wpm
+        proc = subprocess.Popen([sys.executable, "-m", "teleprompter.main", "--faster"],
+                                cwd=repo, env=env, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True)
+        try:
+            for _ in range(300):  # keep our loop running while it talks to us
+                if proc.poll() is not None:
+                    break
+                yield 50
+            assert proc.returncode == 0, proc.stderr.read()
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+        for _ in range(40):
+            if app.dropdown.controller.wpm == start + 10:
+                break
+            yield 50
+        assert app.dropdown.controller.wpm == start + 10
+
+    run_app(settings, steps, unique=True)

@@ -15,6 +15,9 @@ APP_ID = "io.github.brent_holden.Teleprompter"
 TRAY_ICON = f"{APP_ID}-symbolic"
 SCROLL_WPM_STEP = 10
 
+# Application actions (also the global shortcut ids and the CLI flags' targets)
+ACTIONS = ("toggle-prompter", "play-pause", "faster", "slower", "restart", "toggle-voice")
+
 # Tray menu item ids
 MENU_SHOW, MENU_PLAY, MENU_EDIT, MENU_OPEN, MENU_SETTINGS, MENU_QUIT = 1, 2, 4, 5, 6, 8
 
@@ -24,6 +27,14 @@ def _source_icon_dir() -> str:
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     path = os.path.join(here, "data", "icons")
     return path if os.path.isdir(path) else ""
+
+
+def _start_global_shortcuts(callbacks: dict):
+    from teleprompter.shortcuts import SHORTCUTS, GlobalShortcuts
+
+    shortcuts = GlobalShortcuts(SHORTCUTS, callbacks, APP_ID)
+    shortcuts.start()
+    return shortcuts
 
 
 def tray_host_available(connection=None) -> bool:
@@ -43,8 +54,12 @@ def tray_host_available(connection=None) -> bool:
 class Application(Adw.Application):
     """Teleprompter: lives in the tray; the prompter drops down from the top."""
 
+    # Swappable for tests: callbacks -> object with close(); see shortcuts.py
+    shortcuts_factory = staticmethod(_start_global_shortcuts)
+
     def __init__(self, script=None, settings: SettingsStore | None = None, use_tray: bool = True) -> None:
-        super().__init__(application_id=APP_ID)
+        # TELEPROMPTER_APP_ID: tests run (and talk to) their own instance
+        super().__init__(application_id=os.environ.get("TELEPROMPTER_APP_ID") or APP_ID)
         self._script = script
         self.settings = settings
         self.use_tray = use_tray
@@ -53,6 +68,7 @@ class Application(Adw.Application):
         self.editor: MainWindow | None = None
         self.remote = None          # remote.RemoteServer while the phone remote is on
         self.remote_error: str | None = None
+        self.global_shortcuts = None
 
     # --- lifecycle -----------------------------------------------------------------
 
@@ -62,9 +78,11 @@ class Application(Adw.Application):
         Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
         if self.settings is None:
             self.settings = SettingsStore()
+        self._add_actions()
         if self.use_tray and tray_host_available():
             self._start_tray()
         self._sync_remote()
+        self._update_global_shortcuts()
 
     def do_activate(self) -> None:
         editor = self._ensure_editor()
@@ -79,6 +97,9 @@ class Application(Adw.Application):
         self._stop_remote()
         if self.tray is not None:
             self.tray.close()
+        if self.global_shortcuts is not None:
+            self.global_shortcuts.close()
+            self.global_shortcuts = None
         Adw.Application.do_shutdown(self)
 
     def _ensure_editor(self) -> MainWindow:
@@ -131,6 +152,8 @@ class Application(Adw.Application):
         dropdown.slide_down()
 
     def settings_changed(self, key: str) -> None:
+        if key == "global_shortcuts":
+            self._update_global_shortcuts()
         if key.startswith("remote_"):
             self._sync_remote()
             return
@@ -190,6 +213,40 @@ class Application(Adw.Application):
         if self.remote is not None:
             self.remote.stop()
             self.remote = None
+
+    # --- actions: global shortcuts and `teleprompter --play-pause` etc. -------------------
+
+    def _add_actions(self) -> None:
+        handlers = {
+            "toggle-prompter": lambda d: d.toggle(),
+            "play-pause": self._play_pause,
+            "faster": lambda d: d.change_speed(+SCROLL_WPM_STEP),
+            "slower": lambda d: d.change_speed(-SCROLL_WPM_STEP),
+            "restart": lambda d: d.restart(),
+            "toggle-voice": lambda d: d.toggle_voice(),
+        }
+        for name in ACTIONS:
+            action = Gio.SimpleAction.new(name, None)
+            action.connect("activate", lambda _a, _p, fn=handlers[name]: fn(self._ensure_dropdown()))
+            self.add_action(action)
+
+    @staticmethod
+    def _play_pause(dropdown) -> None:
+        """Like the tray's Play: bring it down if hidden, then play/pause."""
+        if dropdown.state not in ("shown", "showing"):
+            dropdown.slide_down()  # (not when shown: that would steal focus from the call)
+        dropdown.toggle_playback()
+
+    def _update_global_shortcuts(self) -> None:
+        """Start or stop the system-wide shortcuts to match the setting."""
+        want = bool(self.settings.get("global_shortcuts"))
+        if want and self.global_shortcuts is None:
+            callbacks = {name: (lambda name=name: self.activate_action(name, None))
+                         for name in ACTIONS}
+            self.global_shortcuts = self.shortcuts_factory(callbacks)
+        elif not want and self.global_shortcuts is not None:
+            self.global_shortcuts.close()
+            self.global_shortcuts = None
 
     # --- tray -------------------------------------------------------------------------
 

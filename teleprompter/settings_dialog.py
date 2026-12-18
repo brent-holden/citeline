@@ -15,6 +15,16 @@ from teleprompter.settings import SettingsStore  # noqa: E402
 
 QR_SIZE = 200        # px
 QR_QUIET_ZONE = 4    # modules of white border the QR spec asks for
+# Short names for the shortcuts in the "System-wide shortcuts" subtitle
+SHORTCUT_NAMES = {
+    "toggle-prompter": "show/hide",
+    "play-pause": "play/pause",
+    "faster": "faster",
+    "slower": "slower",
+    "restart": "back to start",
+    "toggle-voice": "voice follow",
+}
+
 GSTREAMER_MISSING = "Needs GStreamer (gir1.2-gstreamer-1.0 / gstreamer1) to list microphones"
 
 
@@ -174,6 +184,18 @@ class SettingsDialog(Adw.PreferencesDialog):
         mode_row = self._row("Scrolling", self.scroll_mode_drop)
         mode_row.set_subtitle("Fixed speed · only while you talk · follow the words you say")
         behavior.add(mode_row)
+
+        from teleprompter.shortcuts import SHORTCUTS
+        self.global_shortcuts_switch = Gtk.Switch()
+        self.global_shortcuts_switch.set_active(store.get("global_shortcuts"))
+        self.global_shortcuts_switch.connect(
+            "notify::active", lambda *_: self._changed("global_shortcuts"))
+        shortcuts_row = self._row("System-wide shortcuts", self.global_shortcuts_switch)
+        shortcuts_row.set_subtitle(
+            "Work while another app has focus: "
+            + " · ".join(f"{s.label} {SHORTCUT_NAMES[s.id]}" for s in SHORTCUTS)
+            + ". Your desktop asks you to confirm (or change) them.")
+        behavior.add(shortcuts_row)
 
         # --- Voice follow -------------------------------------------------------
         voice = Adw.PreferencesGroup(
@@ -590,6 +612,7 @@ class SettingsDialog(Adw.PreferencesDialog):
             "highlight_color": self.highlight_button.get_rgba().to_string(),
             "remote_enabled": self.remote_switch.get_active(),
             "remote_port": int(self.remote_port_spin.get_value()),
+            "global_shortcuts": self.global_shortcuts_switch.get_active(),
         }[key]
         self.store.set(key, value)
         self.store.save()

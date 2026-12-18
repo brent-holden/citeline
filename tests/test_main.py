@@ -210,3 +210,12 @@ def test_bad_command_lines_exit_2(argv, capsys):
         parse_args(argv)
     assert exc.value.code == 2
     assert "usage: citeline" in capsys.readouterr().err
+
+
+def test_fractional_scaling_is_turned_off_for_window_casts():
+    from citeline.main import gdk_wayland_disable, FRACTIONAL_SCALE_PROTOCOL as P
+    assert gdk_wayland_disable(None, False) == P
+    assert gdk_wayland_disable("", False) == P
+    assert gdk_wayland_disable("wp_presentation", False) == f"wp_presentation:{P}"
+    assert gdk_wayland_disable(f"a,{P}", False) is None  # already there
+    assert gdk_wayland_disable(None, True) is None        # CITELINE_FRACTIONAL_SCALING=1

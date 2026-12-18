@@ -33,6 +33,23 @@ CONTROL_FLAGS = {
 }
 
 
+# GTK draws at exactly the display's fractional scale (e.g. 125%) through this
+# Wayland protocol, and GNOME's window cast (Google Meet, OBS window share)
+# then shows only the top-left part of the window. Without it GTK draws at
+# the next integer scale and GNOME downscales, which casts correctly.
+FRACTIONAL_SCALE_PROTOCOL = "wp_fractional_scale_manager_v1"
+
+
+def gdk_wayland_disable(current, keep_fractional: bool):
+    """The GDK_WAYLAND_DISABLE value to set, or None to leave it alone.
+
+    CITELINE_FRACTIONAL_SCALING=1 keeps GTK's fractional scaling."""
+    current = current or ""
+    if keep_fractional or FRACTIONAL_SCALE_PROTOCOL in current.replace(",", ":").replace(" ", ":").split(":"):
+        return None
+    return f"{current}:{FRACTIONAL_SCALE_PROTOCOL}" if current else FRACTIONAL_SCALE_PROTOCOL
+
+
 def parse_args(args) -> argparse.Namespace:
     """script (path or None) and action (application action name or None)."""
     parser = argparse.ArgumentParser(
@@ -81,6 +98,10 @@ def main(argv=None) -> int:
     # Wayland window position itself). Must be decided before GTK loads.
     if settings.get("display_mode") == "dropdown" and want_x11_backend():
         os.environ["GDK_BACKEND"] = "x11"
+    disable = gdk_wayland_disable(os.environ.get("GDK_WAYLAND_DISABLE"),
+                                  os.environ.get("CITELINE_FRACTIONAL_SCALING") == "1")
+    if disable:
+        os.environ["GDK_WAYLAND_DISABLE"] = disable
 
     from citeline.application import Application
 

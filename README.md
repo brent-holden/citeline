@@ -502,6 +502,12 @@ Via the gear button in the header bar (written to
   and copy buttons, whether the firewall lets your network in (and the
   command that fixes it), *New link* (new secret token), port (default 8765)
 
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| Sharing the Citeline window (Google Meet, OBS window capture) shows only its top-left part at a fractional scale such as 125% | Citeline works around this GNOME window-cast bug by having GTK draw at a whole-number scale and letting GNOME scale it down. To keep GTK's sharper fractional drawing instead, start it with `CITELINE_FRACTIONAL_SCALING=1`. The drop-down mode runs on XWayland and isn't affected. |
+
 ## Development
 
 ```bash

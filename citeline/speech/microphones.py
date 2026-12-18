@@ -16,6 +16,8 @@ from dataclasses import dataclass
 import gi
 from gi.repository import GLib
 
+from citeline.i18n import _
+
 # GStreamer is only needed to talk to devices; the choosing/switching logic
 # below works without it (and so does importing this module).
 try:
@@ -37,7 +39,7 @@ class Microphone:
 
 def _init():
     if Gst is None:
-        raise ImportError("GStreamer (Gst typelib) is not installed")
+        raise ImportError(_("GStreamer (Gst typelib) is not installed"))
     if not Gst.is_initialized():
         Gst.init(None)
 
@@ -151,7 +153,7 @@ def choose(setting: str, monitor: "MicrophoneMonitor | None" = None) -> Choice:
     if mic is not None:
         return Choice(source_description(setting), mic)
     return Choice(source_description(""), default,
-                  "The chosen microphone isn't connected; using the system default.")
+                  _("The chosen microphone isn't connected; using the system default."))
 
 
 def resolve(mic_id: str, monitor: "MicrophoneMonitor | None" = None) -> tuple[str, str | None]:
@@ -193,7 +195,7 @@ class LevelMeter:
         bus.connect("message::element", self._on_element)
         bus.connect("message::error", lambda _b, m: self._error(m.parse_error()[0].message))
         if self._pipeline.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
-            self._error("couldn't open the microphone")
+            self._error(_("couldn't open the microphone"))
 
     def stop(self) -> None:
         if self._pipeline is not None:

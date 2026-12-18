@@ -1,0 +1,23 @@
+# Source files with translatable strings (_(), N_(), ngettext()), for
+# scripts/update-pot.sh. tests/test_i18n.py checks every such file is listed.
+citeline/about.py
+citeline/application.py
+citeline/autostart.py
+citeline/dropdown.py
+citeline/firewall.py
+citeline/importers.py
+citeline/main.py
+citeline/placement.py
+citeline/remote.py
+citeline/script.py
+citeline/sections_menu.py
+citeline/session.py
+citeline/settings_dialog.py
+citeline/shortcuts_dialog.py
+citeline/shortcuts.py
+citeline/speech/engine.py
+citeline/speech/listener.py
+citeline/speech/microphones.py
+citeline/speech/model.py
+citeline/voice_follow.py
+citeline/window.py

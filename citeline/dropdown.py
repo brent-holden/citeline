@@ -18,6 +18,7 @@ from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
 from citeline import session as modes  # noqa: E402
 from citeline import voice_follow  # noqa: E402
+from citeline.i18n import _  # noqa: E402
 from citeline.placement import Placement  # noqa: E402
 from citeline.prompt_view import PromptView  # noqa: E402
 from citeline.script import Script  # noqa: E402
@@ -73,12 +74,39 @@ def rgba(spec: str) -> Gdk.RGBA:
 
 def voice_text(voice) -> str:
     """Short voice-follow status for a label."""
-    return {
-        voice_follow.LISTENING: "Listening",
-        voice_follow.LOADING: "Starting…",
-        voice_follow.DOWNLOADING: f"Model {voice.detail}",
-        voice_follow.ERROR: "Mic off",
-    }.get(voice.state, "Voice")
+    if voice.state == voice_follow.LISTENING:
+        return _("Listening")
+    if voice.state == voice_follow.LOADING:
+        return _("Starting…")
+    if voice.state == voice_follow.DOWNLOADING:
+        # Translators: a speech model is downloading; {progress} is e.g. "42%"
+        return _("Model {progress}").format(progress=voice.detail)
+    if voice.state == voice_follow.ERROR:
+        return _("Mic off")
+    return _("Voice")
+
+
+def wpm_text(wpm: float) -> str:
+    """The reading speed for a label, e.g. "150 wpm"."""
+    # Translators: reading speed in words per minute
+    return _("{wpm} wpm").format(wpm=int(round(wpm)))
+
+
+def speed_text(mode: str, wpm: float, voice) -> str:
+    """The speed label beside the controls, for the scroll mode."""
+    if mode == modes.VOICE:
+        return voice_text(voice)
+    if mode == modes.ACTIVATED:
+        # Translators: {wpm} is e.g. "150 wpm"; it scrolls only while you talk
+        return _("{wpm} · talk").format(wpm=wpm_text(wpm))
+    return wpm_text(wpm)
+
+
+def download_text(spec, progress: str) -> str:
+    """The status shown while a speech model downloads."""
+    # Translators: {model} is a speech model's name, {progress} e.g. "42%"
+    return _("Downloading the {model} speech model ({size} MB)… {progress}").format(
+        model=spec.label, size=spec.download_mb, progress=progress)
 
 
 class DropdownWindow(Gtk.Window):
@@ -162,18 +190,18 @@ class DropdownWindow(Gtk.Window):
 
     def _build_controls(self) -> None:
         self.play_button = Gtk.Button(icon_name="media-playback-start-symbolic")
-        self.play_button.set_tooltip_text("Play/Pause (Space)")
+        self.play_button.set_tooltip_text(_("Play/Pause (Space)"))
         self.play_button.connect("clicked", lambda *_: self.toggle_playback())
-        self.slower_button = Gtk.Button(icon_name="go-down-symbolic", tooltip_text="Slower (Down)")
+        self.slower_button = Gtk.Button(icon_name="go-down-symbolic", tooltip_text=_("Slower (Down)"))
         self.slower_button.connect("clicked", lambda *_: self.change_speed(-WPM_STEP))
-        self.faster_button = Gtk.Button(icon_name="go-up-symbolic", tooltip_text="Faster (Up)")
+        self.faster_button = Gtk.Button(icon_name="go-up-symbolic", tooltip_text=_("Faster (Up)"))
         self.faster_button.connect("clicked", lambda *_: self.change_speed(+WPM_STEP))
-        restart = Gtk.Button(icon_name="media-skip-backward-symbolic", tooltip_text="Back to start")
+        restart = Gtk.Button(icon_name="media-skip-backward-symbolic", tooltip_text=_("Back to start"))
         restart.connect("clicked", lambda *_: self.restart())
-        close = Gtk.Button(icon_name="window-close-symbolic", tooltip_text="Hide (Esc)")
+        close = Gtk.Button(icon_name="window-close-symbolic", tooltip_text=_("Hide (Esc)"))
         close.connect("clicked", lambda *_: self.slide_up())
         self.mic_button = Gtk.ToggleButton(icon_name="audio-input-microphone-symbolic")
-        self.mic_button.set_tooltip_text("Follow my words (V)")
+        self.mic_button.set_tooltip_text(_("Follow my words (V)"))
         self.mic_button.set_active(self.session.mode == modes.VOICE)
         self.mic_button.connect("toggled", self._on_mic_toggled)
         self.wpm_label = Gtk.Label()
@@ -184,7 +212,7 @@ class DropdownWindow(Gtk.Window):
         # Drag sideways to sit the panel under your camera.
         self.drag_handle = Gtk.Image(icon_name="list-drag-handle-symbolic")
         self.drag_handle.add_css_class("drag-handle")
-        self.drag_handle.set_tooltip_text("Drag to move sideways · double-click to re-centre")
+        self.drag_handle.set_tooltip_text(_("Drag to move sideways · double-click to re-centre"))
         drag = Gtk.GestureDrag()
         drag.connect("drag-update", self._on_drag_update)
         drag.connect("drag-end", self._on_drag_end)
@@ -341,8 +369,7 @@ class DropdownWindow(Gtk.Window):
             self._show_status(detail)
             self.controls_revealer.set_reveal_child(True)
         elif state == voice_follow.DOWNLOADING:
-            self._show_status(f"Downloading the {self.voice.spec.label} speech model "
-                              f"({self.voice.spec.download_mb} MB)… {detail}")
+            self._show_status(download_text(self.voice.spec, detail))
         elif state == voice_follow.LISTENING and detail:
             self._show_status(detail)  # can't hear you, wrong language, ...
             GLib.timeout_add_seconds(8, self._hide_notice, detail)
@@ -418,9 +445,7 @@ class DropdownWindow(Gtk.Window):
         self.faster_button.set_visible(timed)
         if self.mic_button.get_active() != (mode == modes.VOICE):
             self.mic_button.set_active(mode == modes.VOICE)
-        wpm = f"{int(round(self.controller.wpm))} wpm"
-        self.wpm_label.set_text(voice_text(self.voice) if mode == modes.VOICE
-                                else f"{wpm} · talk" if mode == modes.ACTIVATED else wpm)
+        self.wpm_label.set_text(speed_text(mode, self.controller.wpm, self.voice))
         listening = ((mode == modes.VOICE and self.voice.state == voice_follow.LISTENING)
                      or (mode == modes.ACTIVATED and self.session.activity.running))
         self.mic_indicator.set_visible(listening)

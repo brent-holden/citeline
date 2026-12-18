@@ -10,6 +10,8 @@ import secrets
 
 from gi.repository import Gio, GLib
 
+from citeline.i18n import N_, _
+
 log = logging.getLogger(__name__)
 
 PORTAL_BUS_NAME = "org.freedesktop.portal.Desktop"
@@ -17,7 +19,8 @@ PORTAL_PATH = "/org/freedesktop/portal/desktop"
 BACKGROUND = "org.freedesktop.portal.Background"
 REQUEST = "org.freedesktop.portal.Request"
 COMMANDLINE = ["citeline"]
-REASON = "Start Citeline in the system tray when you log in"
+# Shown by the desktop when asking permission (translated when sent)
+REASON = N_("Start Citeline in the system tray when you log in")
 
 
 def request_autostart(enabled: bool, on_done=None, connection=None,
@@ -59,7 +62,7 @@ def request_autostart(enabled: bool, on_done=None, connection=None,
     )
     options = {
         "handle_token": GLib.Variant("s", token),
-        "reason": GLib.Variant("s", REASON),
+        "reason": GLib.Variant("s", _(REASON)),
         "autostart": GLib.Variant("b", enabled),
         "commandline": GLib.Variant("as", COMMANDLINE),
         "dbus-activatable": GLib.Variant("b", False),

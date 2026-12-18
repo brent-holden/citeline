@@ -33,6 +33,8 @@ from typing import Callable
 
 from gi.repository import Gio, GLib
 
+from citeline.i18n import N_, _
+
 log = logging.getLogger(__name__)
 
 PORTAL_BUS_NAME = "org.freedesktop.portal.Desktop"
@@ -47,18 +49,18 @@ CALL_TIMEOUT_MS = 5000
 @dataclass(frozen=True)
 class Shortcut:
     id: str            # also the Gio action name it triggers
-    description: str   # shown in the desktop's shortcut dialog
+    description: str   # shown in the desktop's shortcut dialog (translate with _() there)
     trigger: str       # preferred trigger, XDG shortcuts syntax
     label: str         # human-readable trigger for our own UI/docs
 
 
 SHORTCUTS = (
-    Shortcut("toggle-prompter", "Show or hide the prompter", "CTRL+ALT+P", "Ctrl+Alt+P"),
-    Shortcut("play-pause", "Play or pause the prompter", "CTRL+ALT+space", "Ctrl+Alt+Space"),
-    Shortcut("faster", "Scroll faster", "CTRL+ALT+Up", "Ctrl+Alt+Up"),
-    Shortcut("slower", "Scroll slower", "CTRL+ALT+Down", "Ctrl+Alt+Down"),
-    Shortcut("restart", "Back to the start of the script", "CTRL+ALT+Home", "Ctrl+Alt+Home"),
-    Shortcut("toggle-voice", "Voice follow on or off", "CTRL+ALT+V", "Ctrl+Alt+V"),
+    Shortcut("toggle-prompter", N_("Show or hide the prompter"), "CTRL+ALT+P", "Ctrl+Alt+P"),
+    Shortcut("play-pause", N_("Play or pause the prompter"), "CTRL+ALT+space", "Ctrl+Alt+Space"),
+    Shortcut("faster", N_("Scroll faster"), "CTRL+ALT+Up", "Ctrl+Alt+Up"),
+    Shortcut("slower", N_("Scroll slower"), "CTRL+ALT+Down", "Ctrl+Alt+Down"),
+    Shortcut("restart", N_("Back to the start of the script"), "CTRL+ALT+Home", "Ctrl+Alt+Home"),
+    Shortcut("toggle-voice", N_("Voice follow on or off"), "CTRL+ALT+V", "Ctrl+Alt+V"),
 )
 
 
@@ -349,7 +351,7 @@ class GlobalShortcuts:
     def _bind(self, interactive: bool = True) -> None:
         self._setup_requested = False
         shortcuts = [
-            (s.id, {"description": GLib.Variant("s", s.description),
+            (s.id, {"description": GLib.Variant("s", _(s.description)),
                     "preferred_trigger": GLib.Variant("s", s.trigger)})
             for s in self.shortcuts
         ]

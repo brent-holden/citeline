@@ -10,6 +10,7 @@ import os
 
 from gi.repository import GLib
 
+from citeline.i18n import N_, _
 from citeline.markup import render
 from citeline.scroll_controller import approach
 from citeline.speech.matcher import Matcher
@@ -24,10 +25,11 @@ SILENCE_WARN_US = 6_000_000   # warn when the mic has heard nothing for this lon
 MISMATCH_WORDS = 8            # this many recognised words without progress -> hint
 
 SILENT_LEVEL = 0.12           # ~ -53 dBFS: below this the mic is hearing nothing
-HEARD_NOTHING = ("Not hearing anything from {mic}. Check it isn't muted, or pick another "
-                 "microphone in Settings → Voice follow.")
-NOT_MATCHING = ("I can hear you, but the words don't match the script. Is the language "
-                "right? (Settings → Voice follow → Language)")
+# Shown translated (_() where used); {mic} is a microphone's name
+HEARD_NOTHING = N_("Not hearing anything from {mic}. Check it isn't muted, or pick another "
+                   "microphone in Settings → Voice follow.")
+NOT_MATCHING = N_("I can hear you, but the words don't match the script. Is the language "
+                  "right? (Settings → Voice follow → Language)")
 
 
 def matcher_for(text: str) -> Matcher:
@@ -41,8 +43,8 @@ def _default_listener(spec, language="", hotwords=(), **callbacks):
     return Listener(spec, language=language, hotwords=hotwords, **callbacks)
 
 
-GSTREAMER_MISSING = ("GStreamer isn't installed (needed for the microphone): install "
-                     "gstreamer1-plugins-good, or gir1.2-gstreamer-1.0 and gstreamer1.0-pulseaudio")
+GSTREAMER_MISSING = N_("GStreamer isn't installed (needed for the microphone): install "
+                       "gstreamer1-plugins-good, or gir1.2-gstreamer-1.0 and gstreamer1.0-pulseaudio")
 
 
 def _default_resolver(setting):
@@ -86,7 +88,7 @@ def _default_engine_check():
     try:
         from citeline.speech.listener import capture_available
     except (ImportError, ValueError):  # gi: "Namespace Gst not available"
-        return GSTREAMER_MISSING
+        return _(GSTREAMER_MISSING)
     return capture_available()
 
 
@@ -282,12 +284,16 @@ class VoiceFollow:
                 and self.matcher.position == self._utterance_start_pos):
             self._warned_mismatch = True
             log.info("words not matching the script (language %s?)", self.language)
-            self._set(LISTENING, NOT_MATCHING)
+            self._set(LISTENING, _(NOT_MATCHING))
 
     # --- microphone monitoring ---------------------------------------------------------
 
     def _mic_name(self) -> str:
+        """The microphone's name (for the log)."""
         return self.active_mic.name if self.active_mic is not None else "the microphone"
+
+    def _mic_display_name(self) -> str:
+        return self.active_mic.name if self.active_mic is not None else _("the microphone")
 
     def _reset_monitoring(self) -> None:
         self._last_heard_us = self._clock()
@@ -318,7 +324,7 @@ class VoiceFollow:
         elif not self._warned_silence and now - self._last_heard_us >= SILENCE_WARN_US:
             self._warned_silence = True
             log.info("silent for %.0f s on %s", SILENCE_WARN_US / 1e6, self._mic_name())
-            self._set(LISTENING, HEARD_NOTHING.format(mic=self._mic_name()))
+            self._set(LISTENING, _(HEARD_NOTHING).format(mic=self._mic_display_name()))
 
     def _on_listener_error(self, message: str) -> None:
         log.info("error: %s", message)
@@ -335,7 +341,7 @@ class VoiceFollow:
             return
         if error:
             self._want_listen = False
-            self._set(ERROR, f"Couldn't download the speech model: {error}")
+            self._set(ERROR, _("Couldn't download the speech model: {error}").format(error=error))
         elif self._want_listen:
             self.start()
         else:

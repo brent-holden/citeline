@@ -63,6 +63,14 @@ modules:
       - install -Dm644 data/io.github.brent_holden.Citeline.metainfo.xml /app/share/metainfo/io.github.brent_holden.Citeline.metainfo.xml
       - install -Dm644 data/io.github.brent_holden.Citeline.svg /app/share/icons/hicolor/scalable/apps/io.github.brent_holden.Citeline.svg
       - install -Dm644 data/icons/hicolor/symbolic/apps/io.github.brent_holden.Citeline-symbolic.svg /app/share/icons/hicolor/symbolic/apps/io.github.brent_holden.Citeline-symbolic.svg
+      # Interface translations: po/<lang>.po -> <lang>/LC_MESSAGES/citeline.mo (none yet)
+      - |
+        for po in po/*.po; do
+          [ -e "$po" ] || continue
+          lang=$(basename "$po" .po)
+          install -d /app/share/locale/$lang/LC_MESSAGES
+          msgfmt --check -o /app/share/locale/$lang/LC_MESSAGES/citeline.mo "$po"
+        done
     sources:
       - type: git
         url: https://github.com/brent-holden/citeline.git

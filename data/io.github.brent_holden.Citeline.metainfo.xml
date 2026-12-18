@@ -47,15 +47,19 @@
   <screenshots>
     <screenshot type="default">
       <caption>The editor: paste or open a script, set the speed, and start</caption>
-      <image type="source" width="1240" height="840">https://raw.githubusercontent.com/brent-holden/citeline/main/data/screenshots/editor.png</image>
+      <image type="source" width="1220" height="860">https://raw.githubusercontent.com/brent-holden/citeline/main/data/screenshots/editor.png</image>
     </screenshot>
     <screenshot>
-      <caption>Voice follow: the prompter highlights each word as you say it</caption>
-      <image type="source" width="1520" height="600">https://raw.githubusercontent.com/brent-holden/citeline/main/data/screenshots/dropdown.png</image>
+      <caption>Voice follow: the prompter dims what you've read and keeps the next words on the reading line</caption>
+      <image type="source" width="1800" height="600">https://raw.githubusercontent.com/brent-holden/citeline/main/data/screenshots/dropdown.png</image>
     </screenshot>
     <screenshot>
       <caption>Settings for typography, the drop-down prompter and voice follow</caption>
-      <image type="source" width="1280" height="1600">https://raw.githubusercontent.com/brent-holden/citeline/main/data/screenshots/settings.png</image>
+      <image type="source" width="1240" height="1868">https://raw.githubusercontent.com/brent-holden/citeline/main/data/screenshots/settings.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Every keyboard shortcut, including the system-wide ones</caption>
+      <image type="source" width="1120" height="1436">https://raw.githubusercontent.com/brent-holden/citeline/main/data/screenshots/shortcuts.png</image>
     </screenshot>
   </screenshots>
   <releases>

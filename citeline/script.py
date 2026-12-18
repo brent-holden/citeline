@@ -3,18 +3,25 @@
 import os
 
 from citeline import markup
+from citeline.i18n import _
 
 
 class ScriptError(Exception):
     """Raised when a script file cannot be read or decoded."""
 
 
+def file_error(path, reason) -> str:
+    """A ScriptError message about a file, e.g. "notes.txt: not valid UTF-8"."""
+    # Translators: {file} is a file name or path, {reason} what went wrong
+    return _("{file}: {reason}").format(file=path, reason=reason)
+
+
 class Script:
     """A prompter script: text plus a display name."""
 
-    def __init__(self, text: str, name: str = "Untitled") -> None:
+    def __init__(self, text: str, name: str | None = None) -> None:
         self.text = text
-        self.name = name
+        self.name = _("Untitled") if name is None else name
 
     @property
     def display(self) -> markup.Rendered:
@@ -47,7 +54,8 @@ class Script:
             with open(path, "r", encoding="utf-8") as f:
                 text = f.read()
         except UnicodeDecodeError as exc:
-            raise ScriptError(f"{path}: not valid UTF-8 ({exc.reason})") from exc
+            reason = _("not valid UTF-8 ({error})").format(error=exc.reason)
+            raise ScriptError(file_error(path, reason)) from exc
         except OSError as exc:
-            raise ScriptError(f"{path}: {exc.strerror or exc}") from exc
+            raise ScriptError(file_error(path, exc.strerror or exc)) from exc
         return cls(text=text, name=os.path.basename(path))

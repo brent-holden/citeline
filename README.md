@@ -572,6 +572,43 @@ uses its own `CITELINE_APP_ID`). The
 padding, margins, scrolling, every flip mode, cue chips and headings — and
 that spoken-word highlights land on the right words of Markdown scripts.
 
+### Translating
+
+The interface is translatable with gettext (domain `citeline`); no
+translations ship yet. The template is [`po/citeline.pot`](po/citeline.pot).
+To add a language (needs `gettext`: `sudo dnf install gettext`):
+
+```bash
+scripts/update-pot.sh                       # refresh the template from the code
+cp po/citeline.pot po/de.po                 # your language code: de, fr, pt_BR…
+echo de >> po/LINGUAS
+# translate po/de.po (Poedit, GNOME Translation Editor, or a text editor), then check it:
+msgfmt --check -o /dev/null po/de.po
+```
+
+Keep `{placeholders}` as they are (you may move them). Run
+`scripts/update-pot.sh` again after strings change in the code: it also merges
+the new strings into every `po/*.po`. The RPM, deb and Flatpak builds compile
+each `po/<lang>.po` to `share/locale/<lang>/LC_MESSAGES/citeline.mo`, and
+Citeline picks the language from your desktop (`LANGUAGE`/`LANG`). To try a
+translation from a checkout, compile it into a folder and point
+`CITELINE_LOCALEDIR` at it:
+
+```bash
+mkdir -p /tmp/locale/de/LC_MESSAGES && msgfmt -o /tmp/locale/de/LC_MESSAGES/citeline.mo po/de.po
+CITELINE_LOCALEDIR=/tmp/locale LANGUAGE=de python3 -m citeline.main
+```
+
+For developers: wrap user-visible strings in `_()` (`from citeline.i18n import
+_, ngettext, N_`), with named placeholders filled by `.format()` —
+`_("{n} wpm").format(n=wpm)`, never pieces glued together — and `ngettext()`
+for plurals. Constants defined at import time are marked with `N_()` and
+translated where shown. Log messages, settings keys, D-Bus names and the phone
+remote's web page stay in English. `tests/test_i18n.py` fails if
+`po/citeline.pot` is out of date or a placeholder doesn't match its
+`.format()` arguments. The `.desktop` file and AppStream metainfo aren't
+translatable yet (that needs a build step merging translations into them).
+
 ### Packaging
 
 One script per format in [`packaging/`](packaging/), output in `dist/`:

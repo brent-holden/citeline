@@ -14,6 +14,7 @@ gi.require_version("Gdk", "4.0")
 
 from gi.repository import GLib  # noqa: E402
 
+from citeline.i18n import _  # noqa: E402
 from citeline.overlay import (  # noqa: E402
     SLIDE_MS, X11, drop_position, monitor_workarea, slide_y,
 )
@@ -45,7 +46,7 @@ def monitor_label(monitor) -> str:
     model = monitor.get_model() or monitor.get_description() or ""
     if model and connector:
         return f"{model} ({connector})"
-    return model or connector or "Monitor"
+    return model or connector or _("Monitor")
 
 
 class Placement:

@@ -8,6 +8,7 @@ gi.require_version("Adw", "1")
 
 from gi.repository import Adw, Gio, GLib  # noqa: E402
 
+from citeline.i18n import _  # noqa: E402
 from citeline.settings import SettingsStore  # noqa: E402
 from citeline.window import MainWindow  # noqa: E402
 
@@ -114,8 +115,8 @@ class Application(Adw.Application):
     def _hint_tray_once(self) -> None:
         if self.settings.get("tray_hint_shown"):
             return
-        note = Gio.Notification.new("Citeline is in the tray")
-        note.set_body("Click the tray icon to show the prompter, or open it again for the editor.")
+        note = Gio.Notification.new(_("Citeline is in the tray"))
+        note.set_body(_("Click the tray icon to show the prompter, or open it again for the editor."))
         self.send_notification("in-tray", note)
         self.settings.set("tray_hint_shown", True)
         self.settings.save()
@@ -336,15 +337,15 @@ class Application(Adw.Application):
         from citeline.tray import SEPARATOR, MenuItem, Tray, TrayMenu
 
         menu = TrayMenu([
-            MenuItem(MENU_SHOW, "Show Prompter"),
-            MenuItem(MENU_PLAY, "Play"),
+            MenuItem(MENU_SHOW, _("Show Prompter")),
+            MenuItem(MENU_PLAY, _("Play")),
             MenuItem(3, SEPARATOR),
-            MenuItem(MENU_EDIT, "Edit Script…"),
-            MenuItem(MENU_OPEN, "Open Script…"),
-            MenuItem(MENU_SETTINGS, "Settings…"),
+            MenuItem(MENU_EDIT, _("Edit Script…")),
+            MenuItem(MENU_OPEN, _("Open Script…")),
+            MenuItem(MENU_SETTINGS, _("Settings…")),
             MenuItem(7, SEPARATOR),
-            MenuItem(MENU_ABOUT, "About"),
-            MenuItem(MENU_QUIT, "Quit"),
+            MenuItem(MENU_ABOUT, _("About")),
+            MenuItem(MENU_QUIT, _("Quit")),
         ])
         try:
             self.tray = Tray(
@@ -403,7 +404,7 @@ class Application(Adw.Application):
             return
         shown = self.dropdown.state in ("shown", "showing")
         playing = self.dropdown.is_running
-        changed = self.tray.menu.set_label(MENU_SHOW, "Hide Prompter" if shown else "Show Prompter")
-        changed |= self.tray.menu.set_label(MENU_PLAY, "Pause" if playing else "Play")
+        changed = self.tray.menu.set_label(MENU_SHOW, _("Hide Prompter") if shown else _("Show Prompter"))
+        changed |= self.tray.menu.set_label(MENU_PLAY, _("Pause") if playing else _("Play"))
         if changed:
             self.tray.update_menu()

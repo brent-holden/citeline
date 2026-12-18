@@ -10,22 +10,29 @@ gi.require_version("PangoCairo", "1.0")
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango, PangoCairo  # noqa: E402
 
+from citeline.i18n import N_, _  # noqa: E402
 from citeline.settings import SettingsStore  # noqa: E402
 
 
 QR_SIZE = 200        # px
 QR_QUIET_ZONE = 4    # modules of white border the QR spec asks for
-# Short names for the shortcuts in the "System-wide shortcuts" subtitle
+# Short names for the shortcuts in the "System-wide shortcuts" subtitle (shown translated)
 SHORTCUT_NAMES = {
-    "toggle-prompter": "show/hide",
-    "play-pause": "play/pause",
-    "faster": "faster",
-    "slower": "slower",
-    "restart": "back to start",
-    "toggle-voice": "voice follow",
+    "toggle-prompter": N_("show/hide"),
+    "play-pause": N_("play/pause"),
+    "faster": N_("faster"),
+    "slower": N_("slower"),
+    "restart": N_("back to start"),
+    "toggle-voice": N_("voice follow"),
 }
 
-GSTREAMER_MISSING = "Needs GStreamer (gir1.2-gstreamer-1.0 / gstreamer1) to list microphones"
+GSTREAMER_MISSING = N_("Needs GStreamer (gir1.2-gstreamer-1.0 / gstreamer1) to list microphones")
+
+
+def _shortcut_text(keys: str, shortcut_id: str) -> str:
+    """One shortcut in a subtitle, e.g. "Ctrl+Alt+P show/hide"."""
+    # Translators: {keys} is a key combination, {action} what it does (e.g. "show/hide")
+    return _("{keys} {action}").format(keys=keys, action=_(SHORTCUT_NAMES[shortcut_id]))
 
 
 def _default_mic_monitor(on_changed):
@@ -63,7 +70,7 @@ class SettingsDialog(Adw.PreferencesDialog):
         remote_status: Callable[[], tuple] | None = None,
         shortcuts=None,
     ) -> None:
-        super().__init__(title="Settings")
+        super().__init__(title=_("Settings"))
         self.store = store
         self._on_change = on_change
         # () -> (listening port or None, error or None), from the Application
@@ -76,7 +83,7 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.add(page)
 
         # --- Typography -----------------------------------------------------
-        typography = Adw.PreferencesGroup(title="Typography")
+        typography = Adw.PreferencesGroup(title=_("Typography"))
         page.add(typography)
 
         families = sorted(
@@ -90,12 +97,12 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.font_family_drop.connect(
             "notify::selected", lambda *_: self._changed("font_family")
         )
-        typography.add(self._row("Font family", self.font_family_drop))
+        typography.add(self._row(_("Font family"), self.font_family_drop))
 
         self.font_size_spin = Gtk.SpinButton.new_with_range(16, 200, 1)
         self.font_size_spin.set_value(store.get("font_size"))
         self.font_size_spin.connect("value-changed", lambda *_: self._changed("font_size"))
-        typography.add(self._row("Font size", self.font_size_spin))
+        typography.add(self._row(_("Font size"), self.font_size_spin))
 
         self.line_spacing_spin = Gtk.SpinButton.new_with_range(0.8, 3.0, 0.1)
         self.line_spacing_spin.set_digits(1)
@@ -103,7 +110,7 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.line_spacing_spin.connect(
             "value-changed", lambda *_: self._changed("line_spacing")
         )
-        typography.add(self._row("Line spacing", self.line_spacing_spin))
+        typography.add(self._row(_("Line spacing"), self.line_spacing_spin))
 
         color = Gdk.RGBA()
         if not color.parse(store.get("text_color")):
@@ -111,78 +118,79 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.color_button = Gtk.ColorDialogButton(dialog=Gtk.ColorDialog())
         self.color_button.set_rgba(color)
         self.color_button.connect("notify::rgba", lambda *_: self._changed("text_color"))
-        typography.add(self._row("Text color", self.color_button))
+        typography.add(self._row(_("Text color"), self.color_button))
 
         # --- Prompter (display) ----------------------------------------------
-        display = Adw.PreferencesGroup(title="Prompter")
+        display = Adw.PreferencesGroup(title=_("Prompter"))
         page.add(display)
 
-        self._modes = [("dropdown", "Drop down from the top of the screen"),
-                       ("window", "In the editor window")]
-        self.display_mode_drop = Gtk.DropDown.new_from_strings([label for _, label in self._modes])
-        keys = [key for key, _ in self._modes]
+        self._modes = [("dropdown", _("Drop down from the top of the screen")),
+                       ("window", _("In the editor window"))]
+        self.display_mode_drop = Gtk.DropDown.new_from_strings([label for _key, label in self._modes])
+        keys = [key for key, _label in self._modes]
         if store.get("display_mode") in keys:
             self.display_mode_drop.set_selected(keys.index(store.get("display_mode")))
         self.display_mode_drop.connect("notify::selected", lambda *_: self._changed("display_mode"))
-        display.add(self._row("Show the prompter", self.display_mode_drop))
+        display.add(self._row(_("Show the prompter"), self.display_mode_drop))
 
         self.dropdown_width_spin = Gtk.SpinButton.new_with_range(360, 2000, 10)
         self.dropdown_width_spin.set_value(store.get("dropdown_width"))
         self.dropdown_width_spin.connect("value-changed", lambda *_: self._changed("dropdown_width"))
-        display.add(self._row("Drop-down width", self.dropdown_width_spin))
+        display.add(self._row(_("Drop-down width"), self.dropdown_width_spin))
 
         self.dropdown_height_spin = Gtk.SpinButton.new_with_range(120, 1000, 10)
         self.dropdown_height_spin.set_value(store.get("dropdown_height"))
         self.dropdown_height_spin.connect("value-changed", lambda *_: self._changed("dropdown_height"))
-        display.add(self._row("Drop-down height", self.dropdown_height_spin))
+        display.add(self._row(_("Drop-down height"), self.dropdown_height_spin))
 
         self.dropdown_font_spin = Gtk.SpinButton.new_with_range(12, 120, 1)
         self.dropdown_font_spin.set_value(store.get("dropdown_font_size"))
         self.dropdown_font_spin.connect("value-changed", lambda *_: self._changed("dropdown_font_size"))
-        display.add(self._row("Drop-down font size", self.dropdown_font_spin))
+        display.add(self._row(_("Drop-down font size"), self.dropdown_font_spin))
 
         # Which screen it drops on, and how far from the centre (drag the handle on
         # the drop-down's controls to move it under your camera).
-        self._monitors = [("", "The one under the pointer")] + _monitor_choices()
-        connectors = [c for c, _ in self._monitors]
+        self._monitors = [("", _("The one under the pointer"))] + _monitor_choices()
+        connectors = [c for c, _label in self._monitors]
         if store.get("dropdown_monitor") and store.get("dropdown_monitor") not in connectors:
-            self._monitors.append((store.get("dropdown_monitor"),
-                                   f"{store.get('dropdown_monitor')} (not connected)"))
+            # Translators: {name} is a monitor (e.g. "HDMI-1") or a microphone
+            self._monitors.append((store.get("dropdown_monitor"), _("{name} (not connected)").format(
+                name=store.get("dropdown_monitor"))))
             connectors.append(store.get("dropdown_monitor"))
-        self.monitor_drop = Gtk.DropDown.new_from_strings([label for _, label in self._monitors])
+        self.monitor_drop = Gtk.DropDown.new_from_strings([label for _c, label in self._monitors])
         self.monitor_drop.set_selected(connectors.index(store.get("dropdown_monitor"))
                                        if store.get("dropdown_monitor") in connectors else 0)
         self.monitor_drop.connect("notify::selected", lambda *_: self._changed("dropdown_monitor"))
-        display.add(self._row("Drop down on", self.monitor_drop))
+        display.add(self._row(_("Drop down on"), self.monitor_drop))
 
         self.offset_spin = Gtk.SpinButton.new_with_range(-4000, 4000, 10)
         self.offset_spin.set_value(store.get("dropdown_offset"))
-        self.offset_spin.set_tooltip_text("Pixels right (+) or left (−) of the screen centre")
+        self.offset_spin.set_tooltip_text(_("Pixels right (+) or left (−) of the screen centre"))
         self.offset_spin.connect("value-changed", lambda *_: self._changed("dropdown_offset"))
-        offset_row = self._row("Sideways offset", self.offset_spin)
-        offset_row.set_subtitle("Or drag the handle on the drop-down's controls")
+        offset_row = self._row(_("Sideways offset"), self.offset_spin)
+        offset_row.set_subtitle(_("Or drag the handle on the drop-down's controls"))
         display.add(offset_row)
 
-        self.show_time_switch = Adw.SwitchRow(title="Show time left and pace")
+        self.show_time_switch = Adw.SwitchRow(title=_("Show time left and pace"))
         self.show_time_switch.set_active(store.get("show_time"))
         self.show_time_switch.connect("notify::active", lambda *_: self._changed("show_time"))
         display.add(self.show_time_switch)
 
         # --- Behavior ---------------------------------------------------------
-        behavior = Adw.PreferencesGroup(title="Behavior")
+        behavior = Adw.PreferencesGroup(title=_("Behavior"))
         page.add(behavior)
 
-        self.countdown_switch = Adw.SwitchRow(title="3-second countdown before scrolling")
+        self.countdown_switch = Adw.SwitchRow(title=_("3-second countdown before scrolling"))
         self.countdown_switch.set_active(store.get("countdown_enabled"))
         self.countdown_switch.connect(
             "notify::active", lambda *_: self._changed("countdown_enabled")
         )
         behavior.add(self.countdown_switch)
 
-        self.start_at_login_switch = Adw.SwitchRow(title="Start at login")
+        self.start_at_login_switch = Adw.SwitchRow(title=_("Start at login"))
         self.start_at_login_switch.set_active(store.get("start_at_login"))
         self.start_at_login_switch.connect("notify::active", lambda *_: self._changed("start_at_login"))
-        self.start_at_login_switch.set_subtitle("In the system tray, ready to drop down")
+        self.start_at_login_switch.set_subtitle(_("In the system tray, ready to drop down"))
         behavior.add(self.start_at_login_switch)
 
         self.default_wpm_spin = Gtk.SpinButton.new_with_range(20, 400, 1)
@@ -190,28 +198,28 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.default_wpm_spin.connect(
             "value-changed", lambda *_: self._changed("default_wpm")
         )
-        behavior.add(self._row("Default speed (words per minute)", self.default_wpm_spin))
+        behavior.add(self._row(_("Default speed (words per minute)"), self.default_wpm_spin))
 
         from citeline.session import MODE_LABELS, MODES
         self._scroll_modes = list(MODES)
-        self.scroll_mode_drop = Gtk.DropDown.new_from_strings([MODE_LABELS[m] for m in MODES])
+        self.scroll_mode_drop = Gtk.DropDown.new_from_strings([_(MODE_LABELS[m]) for m in MODES])
         if store.get("scroll_mode") in MODES:
             self.scroll_mode_drop.set_selected(MODES.index(store.get("scroll_mode")))
         self.scroll_mode_drop.connect("notify::selected", lambda *_: self._changed("scroll_mode"))
-        mode_row = self._row("Scrolling", self.scroll_mode_drop)
-        mode_row.set_subtitle("Fixed speed · only while you talk · follow the words you say")
+        mode_row = self._row(_("Scrolling"), self.scroll_mode_drop)
+        mode_row.set_subtitle(_("Fixed speed · only while you talk · follow the words you say"))
         behavior.add(mode_row)
 
-        self.global_shortcuts_switch = Adw.SwitchRow(title="System-wide shortcuts")
+        self.global_shortcuts_switch = Adw.SwitchRow(title=_("System-wide shortcuts"))
         self.global_shortcuts_switch.set_active(store.get("global_shortcuts"))
         self.global_shortcuts_switch.connect(
             "notify::active", lambda *_: self._changed("global_shortcuts"))
-        self.global_shortcuts_switch.set_subtitle("Control the prompter while another app has focus")
+        self.global_shortcuts_switch.set_subtitle(_("Control the prompter while another app has focus"))
         behavior.add(self.global_shortcuts_switch)
         # Its own row under the switch: which keys, and Set Up… / Change…
-        self.shortcuts_button = Gtk.Button(label="Set Up…", valign=Gtk.Align.CENTER)
+        self.shortcuts_button = Gtk.Button(label=_("Set Up…"), valign=Gtk.Align.CENTER)
         self.shortcuts_button.connect("clicked", lambda *_: self._on_shortcuts_button())
-        self.shortcuts_row = Adw.ActionRow(title="Keys")
+        self.shortcuts_row = Adw.ActionRow(title=_("Keys"))
         self.shortcuts_row.add_suffix(self.shortcuts_button)
         behavior.add(self.shortcuts_row)
         if self._shortcuts is not None:
@@ -222,14 +230,14 @@ class SettingsDialog(Adw.PreferencesDialog):
 
         # --- Voice follow -------------------------------------------------------
         voice = Adw.PreferencesGroup(
-            title="Voice follow",
-            description="Scrolls the drop-down to keep up with your voice and highlights "
-                        "the words you've said. Speech is recognised on this computer; "
-                        "audio never leaves it. Models download once per language.",
+            title=_("Voice follow"),
+            description=_("Scrolls the drop-down to keep up with your voice and highlights "
+                          "the words you've said. Speech is recognised on this computer; "
+                          "audio never leaves it. Models download once per language."),
         )
         page.add(voice)
 
-        self.voice_switch = Adw.SwitchRow(title="Follow my words")
+        self.voice_switch = Adw.SwitchRow(title=_("Follow my words"))
         self.voice_switch.set_active(store.get("scroll_mode") == "voice")
         self.voice_switch.connect("notify::active", lambda *_: self._on_voice_switch())
         voice.add(self.voice_switch)
@@ -237,7 +245,7 @@ class SettingsDialog(Adw.PreferencesDialog):
         # Language (searchable), then the models that speak it.
         from citeline.speech.model import SUPPORTED_LANGUAGES, LANGUAGES, language_name
         self._languages = sorted(SUPPORTED_LANGUAGES, key=lambda c: LANGUAGES[c][1])
-        self.language_row = Adw.ComboRow(title="Language", enable_search=True)
+        self.language_row = Adw.ComboRow(title=_("Language"), enable_search=True)
         self.language_row.set_expression(Gtk.PropertyExpression.new(Gtk.StringObject, None, "string"))
         self.language_row.set_model(Gtk.StringList.new([language_name(c) for c in self._languages]))
         current_language = store.get("voice_language")
@@ -246,18 +254,18 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.language_row.connect("notify::selected", lambda *_: self._on_language_selected())
         voice.add(self.language_row)
 
-        self.model_choice_row = Adw.ComboRow(title="Speech model", use_subtitle=True)
+        self.model_choice_row = Adw.ComboRow(title=_("Speech model"), use_subtitle=True)
         self._model_ids: list[str] = []
         self._models_updating = False
         self.model_choice_row.connect("notify::selected", lambda *_: self._on_model_selected())
         voice.add(self.model_choice_row)
 
-        self.model_row = Adw.ActionRow(title="Model status")
-        self.model_button = Gtk.Button(label="Download", valign=Gtk.Align.CENTER)
+        self.model_row = Adw.ActionRow(title=_("Model status"))
+        self.model_button = Gtk.Button(label=_("Download"), valign=Gtk.Align.CENTER)
         self.model_button.add_css_class("suggested-action")
         self.model_button.connect("clicked", lambda *_: self._download_model())
         self.remove_button = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER,
-                                        tooltip_text="Remove this model to free disk space")
+                                        tooltip_text=_("Remove this model to free disk space"))
         self.remove_button.add_css_class("flat")
         self.remove_button.connect("clicked", lambda *_: self._remove_model())
         self.model_row.add_suffix(self.model_button)
@@ -266,7 +274,7 @@ class SettingsDialog(Adw.PreferencesDialog):
         self._populate_models()
 
         # Microphone: "System default" first, then every real input.
-        self.mic_row = Adw.ComboRow(title="Microphone", use_subtitle=True)
+        self.mic_row = Adw.ComboRow(title=_("Microphone"), use_subtitle=True)
         self._mic_ids: list[str] = []
         self._mic_monitor = None
         self._mic_updating = False
@@ -275,11 +283,11 @@ class SettingsDialog(Adw.PreferencesDialog):
 
         self.level_bar = Gtk.LevelBar(min_value=0, max_value=1, valign=Gtk.Align.CENTER, hexpand=True)
         self.level_bar.set_size_request(160, -1)
-        self.test_button = Gtk.ToggleButton(label="Test", valign=Gtk.Align.CENTER)
+        self.test_button = Gtk.ToggleButton(label=_("Test"), valign=Gtk.Align.CENTER)
         self.test_button.connect("toggled", lambda b: self._toggle_mic_test(b.get_active()))
         self._meter = None
-        self.test_row = Adw.ActionRow(title="Input level",
-                                      subtitle="Speak to check this microphone hears you")
+        self.test_row = Adw.ActionRow(title=_("Input level"),
+                                      subtitle=_("Speak to check this microphone hears you"))
         self.test_row.add_suffix(self.level_bar)
         self.test_row.add_suffix(self.test_button)
         voice.add(self.test_row)
@@ -292,7 +300,7 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.highlight_button = Gtk.ColorDialogButton(dialog=Gtk.ColorDialog())
         self.highlight_button.set_rgba(highlight)
         self.highlight_button.connect("notify::rgba", lambda *_: self._changed("highlight_color"))
-        voice.add(self._row("Spoken-word highlight", self.highlight_button))
+        voice.add(self._row(_("Spoken-word highlight"), self.highlight_button))
 
         self._build_remote_group(page)
 
@@ -300,15 +308,15 @@ class SettingsDialog(Adw.PreferencesDialog):
 
     def _build_remote_group(self, page) -> None:
         remote = Adw.PreferencesGroup(
-            title="Phone remote",
-            description="Control the prompter from a phone or tablet on the same network: "
-                        "play/pause, speed, jump, and send a new script. Anyone with the link "
-                        "can control the prompter, so share it only with your crew.",
+            title=_("Phone remote"),
+            description=_("Control the prompter from a phone or tablet on the same network: "
+                          "play/pause, speed, jump, and send a new script. Anyone with the link "
+                          "can control the prompter, so share it only with your crew."),
         )
         page.add(remote)
         self.remote_group = remote
 
-        self.remote_switch = Adw.SwitchRow(title="Allow phone remote")
+        self.remote_switch = Adw.SwitchRow(title=_("Allow phone remote"))
         self.remote_switch.set_active(self.store.get("remote_enabled"))
         self.remote_switch.connect("notify::active", lambda *_: self._on_remote_switch())
         self.remote_switch_row = self.remote_switch
@@ -320,7 +328,7 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.remote_qr.set_margin_top(12)
         self.remote_qr.set_margin_bottom(12)
         self.remote_qr.set_draw_func(self._draw_qr)
-        self.remote_qr.set_tooltip_text("Scan with your phone's camera")
+        self.remote_qr.set_tooltip_text(_("Scan with your phone's camera"))
         self._qr_modules = None
         self.remote_qr_row = Adw.PreferencesRow(activatable=False)
         self.remote_qr_row.set_child(self.remote_qr)
@@ -335,18 +343,18 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.remote_options_group = Adw.PreferencesGroup()
         page.add(self.remote_options_group)
 
-        self.remote_new_link = Gtk.Button(label="New link", valign=Gtk.Align.CENTER)
+        self.remote_new_link = Gtk.Button(label=_("New link"), valign=Gtk.Align.CENTER)
         self.remote_new_link.connect("clicked", lambda *_: self._new_remote_link())
         self.remote_new_link_row = Adw.ActionRow(
-            title="New link", subtitle="Makes a new secret link; the old one stops working")
+            title=_("New link"), subtitle=_("Makes a new secret link; the old one stops working"))
         self.remote_new_link_row.add_suffix(self.remote_new_link)
         self.remote_options_group.add(self.remote_new_link_row)
 
         self.remote_port_spin = Gtk.SpinButton.new_with_range(1024, 65535, 1)
         self.remote_port_spin.set_value(self.store.get("remote_port") or 8765)
         self.remote_port_spin.connect("value-changed", lambda *_: self._changed("remote_port"))
-        self.remote_port_row = self._row("Port", self.remote_port_spin)
-        self.remote_port_row.set_subtitle("If it's busy, the next free port is used")
+        self.remote_port_row = self._row(_("Port"), self.remote_port_spin)
+        self.remote_port_row.set_subtitle(_("If it's busy, the next free port is used"))
         self.remote_options_group.add(self.remote_port_row)
         self._refresh_remote()
 
@@ -362,18 +370,20 @@ class SettingsDialog(Adw.PreferencesDialog):
             state, bound = NEEDS_SETUP, {}
         else:
             state, bound = self._shortcuts.shortcuts_state()
-        defaults = " · ".join(f"{s.label} {SHORTCUT_NAMES[s.id]}" for s in SHORTCUTS)
+        defaults = " · ".join(_shortcut_text(s.label, s.id) for s in SHORTCUTS)
         subtitles = {
-            "off": f"Off ({defaults})",
-            STARTING: "Checking…",
-            READY: " · ".join(f"{bound[s.id] or s.label} {SHORTCUT_NAMES[s.id]}"
+            # Translators: {shortcuts} lists the default keys, e.g. "Ctrl+Alt+P show/hide · …"
+            "off": _("Off ({shortcuts})").format(shortcuts=defaults),
+            STARTING: _("Checking…"),
+            READY: " · ".join(_shortcut_text(bound[s.id] or s.label, s.id)
                               for s in SHORTCUTS if s.id in bound),
-            NEEDS_SETUP: f"Not set up yet. Set Up asks your desktop to add {defaults} "
-                         "(you can pick other keys there).",
+            NEEDS_SETUP: _("Not set up yet. Set Up asks your desktop to add {shortcuts} "
+                           "(you can pick other keys there).").format(shortcuts=defaults),
         }
         self.shortcuts_row.set_subtitle(subtitles.get(
-            state, f"Your desktop doesn't offer system-wide shortcuts ({defaults})"))
-        self.shortcuts_button.set_label("Change…" if state == READY else "Set Up…")
+            state, _("Your desktop doesn't offer system-wide shortcuts ({shortcuts})").format(
+                shortcuts=defaults)))
+        self.shortcuts_button.set_label(_("Change…") if state == READY else _("Set Up…"))
         self.shortcuts_button.set_visible(state in (READY, NEEDS_SETUP))
         self.shortcuts_state = state
 
@@ -394,10 +404,10 @@ class SettingsDialog(Adw.PreferencesDialog):
         self._firewall_generation = 0
 
         self.firewall_icon = Gtk.Image(icon_name="content-loading-symbolic")
-        self.firewall_row = Adw.ActionRow(title="Checking the firewall…", use_markup=False)
+        self.firewall_row = Adw.ActionRow(title=_("Checking the firewall…"), use_markup=False)
         self.firewall_row.add_prefix(self.firewall_icon)
         self.firewall_recheck = Gtk.Button(icon_name="view-refresh-symbolic", valign=Gtk.Align.CENTER,
-                                           tooltip_text="Check again")
+                                           tooltip_text=_("Check again"))
         self.firewall_recheck.add_css_class("flat")
         self.firewall_recheck.connect("clicked", lambda *_: self._check_firewall())
         self.firewall_row.add_suffix(self.firewall_recheck)
@@ -406,12 +416,12 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.firewall_command_row = Adw.ActionRow(title_selectable=True, use_markup=False)
         self.firewall_command_row.add_css_class("monospace")
         copy = Gtk.Button(icon_name="edit-copy-symbolic", valign=Gtk.Align.CENTER,
-                          tooltip_text="Copy command")
+                          tooltip_text=_("Copy command"))
         copy.add_css_class("flat")
         copy.connect("clicked", lambda *_: self._copy(self.firewall_result.fix_command))
         self.firewall_command_row.add_suffix(copy)
-        self.firewall_fix_button = Gtk.Button(label="Fix Now", valign=Gtk.Align.CENTER,
-                                              tooltip_text="Asks for your password")
+        self.firewall_fix_button = Gtk.Button(label=_("Fix Now"), valign=Gtk.Align.CENTER,
+                                              tooltip_text=_("Asks for your password"))
         self.firewall_fix_button.add_css_class("suggested-action")
         self.firewall_fix_button.connect("clicked", lambda *_: self._fix_firewall())
         self.firewall_command_row.add_suffix(self.firewall_fix_button)
@@ -430,7 +440,7 @@ class SettingsDialog(Adw.PreferencesDialog):
         self._firewall_generation += 1
         generation = self._firewall_generation
         self.firewall_icon.set_from_icon_name("content-loading-symbolic")
-        self.firewall_row.set_title("Checking the firewall…")
+        self.firewall_row.set_title(_("Checking the firewall…"))
         self.firewall_row.set_subtitle("")
         self.firewall_command_row.set_visible(False)
         check = self.firewall_check
@@ -453,26 +463,27 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.firewall_result = result
         port, zone = result.port, result.zone
         if result.state == firewall.OPEN:
-            icon, title = "emblem-ok-symbolic", "The firewall lets your network connect"
+            icon, title = "emblem-ok-symbolic", _("The firewall lets your network connect")
             if result.backend == "firewalld":
-                subtitle = f"firewalld (zone “{zone}”) allows port {port}"
+                # Translators: {zone} is a firewalld zone name, e.g. "FedoraWorkstation"
+                subtitle = _("firewalld (zone “{zone}”) allows port {port}").format(zone=zone, port=port)
             elif result.backend == "ufw":
-                subtitle = "ufw, the firewall, is turned off"
+                subtitle = _("ufw, the firewall, is turned off")
             else:
-                subtitle = "No firewall found"
+                subtitle = _("No firewall found")
         elif result.state == firewall.BLOCKED:
-            icon, title = "dialog-warning-symbolic", "The firewall blocks the phone remote"
-            subtitle = (f"Your firewall (zone “{zone}”) rejects connections to port {port}, so the "
-                        "link won't open on your phone.")
+            icon, title = "dialog-warning-symbolic", _("The firewall blocks the phone remote")
+            subtitle = _("Your firewall (zone “{zone}”) rejects connections to port {port}, so the "
+                         "link won't open on your phone.").format(zone=zone, port=port)
         elif result.state == firewall.MAYBE:
-            icon, title = "dialog-warning-symbolic", "The firewall (ufw) may block the phone remote"
-            subtitle = ("Citeline can't check ufw from inside its sandbox. ufw is off by default; "
-                        "if you've turned it on, it blocks the link."
+            icon, title = "dialog-warning-symbolic", _("The firewall (ufw) may block the phone remote")
+            subtitle = (_("Citeline can't check ufw from inside its sandbox. ufw is off by default; "
+                          "if you've turned it on, it blocks the link.")
                         if firewall.in_flatpak() else
-                        "ufw is on, and its rules can't be read without root. If the link doesn't "
-                        "open on your phone, allow the port.")
+                        _("ufw is on, and its rules can't be read without root. If the link doesn't "
+                          "open on your phone, allow the port."))
         else:
-            icon, title = "dialog-question-symbolic", "Couldn't check the firewall"
+            icon, title = "dialog-question-symbolic", _("Couldn't check the firewall")
             subtitle = f"{result.detail[:1].upper()}{result.detail[1:]}" if result.detail else ""
         self.firewall_icon.set_from_icon_name(icon)
         self.firewall_row.set_title(title)
@@ -482,14 +493,20 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.firewall_command_row.set_visible(needs_fix)
         if needs_fix:
             can_fix = firewall.can_fix_here(result)
-            where = f" from your local network ({result.subnet})" if result.subnet else ""
-            how = ("Click Fix Now (asks for your password), or run this in a terminal"
+            how = (_("Click Fix Now (asks for your password), or run this in a terminal.")
                    if can_fix else
-                   "Run this in a terminal (the app can't change the firewall from its sandbox)"
-                   if firewall.in_flatpak() else "Run this in a terminal")
+                   _("Run this in a terminal (the app can't change the firewall from its sandbox).")
+                   if firewall.in_flatpak() else _("Run this in a terminal."))
+            if result.subnet:
+                # Translators: {subnet} is e.g. "192.168.1.0/24"
+                allows = _("It allows port {port} only from your local network ({subnet}); run it "
+                           "again if you move to another network.").format(port=port, subnet=result.subnet)
+            else:
+                allows = _("It allows port {port} only; run it again if you move to another "
+                           "network.").format(port=port)
             self.firewall_command_row.set_title(result.fix_command)
-            self.firewall_command_row.set_subtitle(
-                f"{how}. It allows port {port} only{where}; run it again if you move to another network.")
+            # Translators: how to run the command, then what it does
+            self.firewall_command_row.set_subtitle(_("{how} {allows}").format(how=how, allows=allows))
             self.firewall_fix_button.set_visible(can_fix)
             self.firewall_fix_button.set_sensitive(True)
         return False
@@ -506,7 +523,7 @@ class SettingsDialog(Adw.PreferencesDialog):
             proc = Gio.Subprocess.new(firewall.pkexec_argv(result),
                                       Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_PIPE)
         except GLib.Error as exc:
-            self.firewall_row.set_subtitle(f"Couldn't run pkexec: {exc.message}")
+            self.firewall_row.set_subtitle(_("Couldn't run pkexec: {error}").format(error=exc.message))
             self.firewall_fix_button.set_sensitive(True)
             return
 
@@ -520,8 +537,9 @@ class SettingsDialog(Adw.PreferencesDialog):
                 self._check_firewall()
                 return
             self.firewall_fix_button.set_sensitive(True)
-            message = ("Cancelled" if status in (126, 127)
-                       else f"Didn't work: {(err or '').strip() or f'exit status {status}'}")
+            reason = (err or "").strip() or _("exit status {status}").format(status=status)
+            message = (_("Cancelled") if status in (126, 127)
+                       else _("Didn't work: {reason}").format(reason=reason))
             self.firewall_row.set_subtitle(message)
 
         proc.communicate_utf8_async(None, None, done)
@@ -553,19 +571,19 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.remote_urls = remote_urls(port, self.store.get("remote_token")) if enabled else []
 
         if enabled and error:
-            self.remote_switch_row.set_subtitle(f"Couldn't start: {error}")
+            self.remote_switch_row.set_subtitle(_("Couldn't start: {error}").format(error=error))
         elif enabled and not self.remote_urls:
-            self.remote_switch_row.set_subtitle("No network connection found")
+            self.remote_switch_row.set_subtitle(_("No network connection found"))
         elif enabled:
             self.remote_switch_row.set_subtitle(
-                "Open this link on your phone (same Wi-Fi or network)")
+                _("Open this link on your phone (same Wi-Fi or network)"))
         else:
-            self.remote_switch_row.set_subtitle("Off")
+            self.remote_switch_row.set_subtitle(_("Off"))
         for url in self.remote_urls:
             row = Adw.ActionRow(title=url, title_selectable=True)
             row.add_css_class("monospace")
             copy = Gtk.Button(icon_name="edit-copy-symbolic", valign=Gtk.Align.CENTER,
-                              tooltip_text="Copy link")
+                              tooltip_text=_("Copy link"))
             copy.add_css_class("flat")
             copy.connect("clicked", lambda _b, u=url: self._copy(u))
             row.add_suffix(copy)
@@ -616,21 +634,23 @@ class SettingsDialog(Adw.PreferencesDialog):
             except (ImportError, ValueError):  # no GStreamer typelib
                 self._mic_ids = [""]
                 self._mic_updating = True
-                self.mic_row.set_model(Gtk.StringList.new(["System default"]))
+                self.mic_row.set_model(Gtk.StringList.new([_("System default")]))
                 self._mic_updating = False
-                self.test_row.set_subtitle(GSTREAMER_MISSING)
+                self.test_row.set_subtitle(_(GSTREAMER_MISSING))
                 self.test_button.set_sensitive(False)
                 return False
         mics = self._mic_monitor.list()
         default = next((m for m in mics if m.is_default), None)
-        labels = [f"System default ({default.name})" if default else "System default"]
+        # Translators: {name} is the microphone the system uses by default
+        labels = [_("System default ({name})").format(name=default.name) if default
+                  else _("System default")]
         ids = [""]
         for mic in mics:
             labels.append(mic.name)
             ids.append(mic.id)
         current = self.store.get("microphone")
         if current and current not in ids:  # saved mic is unplugged: keep showing it
-            labels.append(f"{current} (not connected)")
+            labels.append(_("{name} (not connected)").format(name=current))
             ids.append(current)
         self._mic_updating = True
         self.mic_row.set_model(Gtk.StringList.new(labels))
@@ -638,7 +658,7 @@ class SettingsDialog(Adw.PreferencesDialog):
         self._mic_updating = False
         self._mic_ids = ids
         if not self._mic_monitor.available:
-            self.test_row.set_subtitle("Microphone list unavailable (no PulseAudio/PipeWire)")
+            self.test_row.set_subtitle(_("Microphone list unavailable (no PulseAudio/PipeWire)"))
         self._mic_monitor.start()  # hot-plug updates while the dialog is open
         return False
 
@@ -664,7 +684,7 @@ class SettingsDialog(Adw.PreferencesDialog):
         if on:
             def failed(message):
                 self.test_button.set_active(False)
-                self.test_row.set_subtitle(f"Couldn't open this microphone: {message}")
+                self.test_row.set_subtitle(_("Couldn't open this microphone: {error}").format(error=message))
 
             from citeline.speech.microphones import choose
             choice = choose(self.selected_microphone(), self._mic_monitor)
@@ -702,9 +722,14 @@ class SettingsDialog(Adw.PreferencesDialog):
         current = self.store.get("voice_model")
         labels, ids = [], []
         for i, spec in enumerate(models):
-            mark = " ✓" if is_installed(spec) else ""
-            prefix = "Recommended: " if i == 0 else ""
-            labels.append(f"{prefix}{spec.label} ({spec.download_mb} MB){mark}")
+            # Translators: {model} is a speech model's name, {size} its download size
+            label = _("{model} ({size} MB)").format(model=spec.label, size=spec.download_mb)
+            if i == 0:
+                # Translators: {model} is e.g. "English (Zipformer 20M, fast) (70 MB)"
+                label = _("Recommended: {model}").format(model=label)
+            if is_installed(spec):
+                label += " ✓"
+            labels.append(label)
             ids.append(spec.id)
         self._models_updating = True
         self.model_choice_row.set_model(Gtk.StringList.new(labels))
@@ -738,14 +763,17 @@ class SettingsDialog(Adw.PreferencesDialog):
             self.model_row.set_subtitle(problem)
             self.remove_button.set_visible(installed)  # freeing disk always works
         elif downloading is not None or Download.running(spec):
-            self.model_row.set_subtitle(f"Downloading… {downloading or ''}")
+            # Translators: {progress} is e.g. "42%" (or empty)
+            self.model_row.set_subtitle(_("Downloading… {progress}").format(progress=downloading or ""))
         elif installed:
-            self.model_row.set_subtitle(f"Installed ({spec.disk_mb} MB on disk) · {spec.license}")
+            # Translators: {license} is the model's license, e.g. "Apache-2.0"
+            self.model_row.set_subtitle(_("Installed ({size} MB on disk) · {license}").format(
+                size=spec.disk_mb, license=spec.license))
             self.remove_button.set_visible(True)
         else:
             self.model_row.set_subtitle(
-                f"Not downloaded ({spec.download_mb} MB) · {spec.license}. "
-                "Downloads automatically the first time you use voice follow.")
+                _("Not downloaded ({size} MB) · {license}. Downloads automatically the first "
+                  "time you use voice follow.").format(size=spec.download_mb, license=spec.license))
             self.model_button.set_visible(True)
 
     def _download_model(self) -> None:
@@ -760,7 +788,7 @@ class SettingsDialog(Adw.PreferencesDialog):
         def done(error):
             self._populate_models()  # updates the ✓ marks
             if error and self._speech_spec() == spec:
-                self.model_row.set_subtitle(f"Download failed: {error}")
+                self.model_row.set_subtitle(_("Download failed: {error}").format(error=error))
                 self.model_button.set_visible(True)
 
         Download.start(spec, progress, done)

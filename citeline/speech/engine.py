@@ -5,6 +5,7 @@ import glob
 import os
 import sys
 
+from citeline.i18n import _
 from citeline.speech.model import CTC, KALDI, TRANSDUCER, ModelSpec, model_path
 
 SAMPLE_RATE = 16000
@@ -44,8 +45,8 @@ def load_sherpa():
             import sherpa_onnx
         except ImportError:
             raise EngineUnavailable(
-                f"sherpa-onnx is not installed ({first}). Install it with: "
-                "python3 -m pip install --user sherpa-onnx"
+                _("sherpa-onnx is not installed ({error}). Install it with: {command}").format(
+                    error=first, command="python3 -m pip install --user sherpa-onnx")
             ) from first
     _sherpa = sherpa_onnx
     return sherpa_onnx

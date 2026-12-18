@@ -25,6 +25,8 @@ BuildRequires:  poppler-glib
 BuildRequires:  poppler-utils
 BuildRequires:  python3-cairo
 BuildRequires:  libappstream-glib
+# msgfmt: compiles po/*.po (none yet) to .mo; xgettext: the POT freshness test
+BuildRequires:  gettext
 
 Requires:       python3-gobject
 Requires:       gtk4
@@ -68,6 +70,18 @@ install -Dpm0644 data/%{app_id}.desktop %{buildroot}%{_datadir}/applications/%{a
 install -Dpm0644 data/%{app_id}.metainfo.xml %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xml
 install -Dpm0644 data/%{app_id}.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
 install -Dpm0644 data/icons/hicolor/symbolic/apps/%{app_id}-symbolic.svg %{buildroot}%{_datadir}/icons/hicolor/symbolic/apps/%{app_id}-symbolic.svg
+# Interface translations: po/<lang>.po -> <lang>/LC_MESSAGES/citeline.mo (none yet)
+for po in po/*.po; do
+    [ -e "$po" ] || continue
+    lang=$(basename "$po" .po)
+    install -d %{buildroot}%{_datadir}/locale/$lang/LC_MESSAGES
+    msgfmt --check -o %{buildroot}%{_datadir}/locale/$lang/LC_MESSAGES/%{name}.mo "$po"
+done
+if ls %{buildroot}%{_datadir}/locale/*/LC_MESSAGES/%{name}.mo >/dev/null 2>&1; then
+%find_lang %{name}
+else
+    : > %{name}.lang
+fi
 
 %check
 # Core logic runs headless; GTK-dependent tests skip without a display
@@ -76,7 +90,7 @@ install -Dpm0644 data/icons/hicolor/symbolic/apps/%{app_id}-symbolic.svg %{build
 desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.desktop
 appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xml
 
-%files
+%files -f %{name}.lang
 %license LICENSE
 %doc README.md
 %{_bindir}/citeline

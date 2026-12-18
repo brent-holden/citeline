@@ -9,10 +9,11 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk  # noqa: E402
 
 from citeline import __version__  # noqa: E402
+from citeline.i18n import N_, _  # noqa: E402
 
 APP_ID = "io.github.brent_holden.Citeline"
 WEBSITE = "https://github.com/brent-holden/citeline"
-COMMENTS = ("Scroll a script at your reading speed, from a prompter that drops down from the "
+COMMENTS = N_("Scroll a script at your reading speed, from a prompter that drops down from the "
             "top of the screen, near your camera. It can follow your voice, scroll only while "
             "you talk, and take orders from a phone.")
 
@@ -22,23 +23,27 @@ def build_about() -> Adw.AboutDialog:
         application_name="Citeline",
         application_icon=APP_ID,
         version=__version__,
-        comments=COMMENTS,
+        comments=_(COMMENTS),
         website=WEBSITE,
         issue_url=f"{WEBSITE}/issues",
         license_type=Gtk.License.MIT_X11,
         copyright="© 2026 Brent Holden and Citeline contributors",
         developers=["Brent Holden", "Claude (Anthropic)"],
     )
+    # Translators: your name(s), one per line, e.g. "Jane Doe <jane@example.com>"
+    credits = _("translator-credits")
+    if credits != "translator-credits":
+        about.set_translator_credits(credits)
     about.add_credit_section(
-        "Speech recognition",
+        _("Speech recognition"),
         ["sherpa-onnx by the k2-fsa project (Apache-2.0) https://github.com/k2-fsa/sherpa-onnx"],
     )
     from citeline.speech.model import models_dir
     about.add_legal_section(
-        "Speech models", None, Gtk.License.CUSTOM,
-        "Voice follow downloads a speech model for your language when you ask for it, from "
-        "the sherpa-onnx project's releases. Each model keeps the license its authors gave it; "
-        f"see its folder in {models_dir()}.",
+        _("Speech models"), None, Gtk.License.CUSTOM,
+        _("Voice follow downloads a speech model for your language when you ask for it, from "
+          "the sherpa-onnx project's releases. Each model keeps the license its authors gave it; "
+          "see its folder in {folder}.").format(folder=models_dir()),
     )
     return about
 

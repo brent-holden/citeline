@@ -21,6 +21,8 @@ import shutil
 import struct
 from dataclasses import dataclass, field
 
+from citeline.i18n import _
+
 FIREWALLD = "org.fedoraproject.FirewallD1"       # bus name (tests point it at a fake)
 INTERFACE = "org.fedoraproject.FirewallD1"
 FIREWALLD_PATH = "/org/fedoraproject/FirewallD1"
@@ -310,7 +312,7 @@ class Check:
     zone: str = ""
     iface: str = ""
     subnet: str = ""         # e.g. "192.168.0.0/23"; "" when unknown
-    detail: str = ""         # why the state is UNKNOWN
+    detail: str = ""         # why the state is UNKNOWN (translated; shown in Settings)
 
     def fix_argvs(self) -> list[list[str]]:
         """The commands (without sudo) that let the local network reach the port."""
@@ -365,13 +367,13 @@ def check(port: int, address: str | None = None, *, routes: str | None = None,
         address = addresses[0] if addresses else None
     route = route_for(address, routes) if address else None
     if route is None:
-        return Check(UNKNOWN, port, detail="no network connection found")
+        return Check(UNKNOWN, port, detail=_("no network connection found"))
     subnet = str(route.subnet) if route.subnet else ""
     try:
         fw = load(route.iface)
     except RuntimeError as exc:
         return Check(UNKNOWN, port, "firewalld", iface=route.iface, subnet=subnet,
-                     detail=f"firewalld didn't answer ({exc})")
+                     detail=_("firewalld didn't answer ({error})").format(error=exc))
     if fw is not None:
         sample = route.gateway or (next(route.subnet.hosts(), None) if route.subnet else None)
         if sample is None:

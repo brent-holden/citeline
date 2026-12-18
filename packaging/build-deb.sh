@@ -32,7 +32,7 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends \
     python3 python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 \
-    python3-pytest xvfb xauth fonts-dejavu-core dbus-daemon dpkg-dev ca-certificates >/dev/null
+    python3-pytest xvfb xauth fonts-dejavu-core dbus-daemon dpkg-dev ca-certificates gettext >/dev/null
 
 cp -a /src /build && cd /build
 echo "==> Unit tests (GTK tests under Xvfb, against Ubuntu GTK and libadwaita)"
@@ -50,6 +50,13 @@ install -Dm644 "data/$APP.desktop" "$P"/usr/share/applications/"$APP.desktop"
 install -Dm644 "data/$APP.metainfo.xml" "$P"/usr/share/metainfo/"$APP.metainfo.xml"
 install -Dm644 "data/$APP.svg" "$P"/usr/share/icons/hicolor/scalable/apps/"$APP.svg"
 install -Dm644 "data/icons/hicolor/symbolic/apps/$APP-symbolic.svg" "$P"/usr/share/icons/hicolor/symbolic/apps/"$APP-symbolic.svg"
+# Interface translations: po/<lang>.po -> <lang>/LC_MESSAGES/citeline.mo (none yet)
+for po in po/*.po; do
+    [ -e "$po" ] || continue
+    lang=$(basename "$po" .po)
+    install -d "$P"/usr/share/locale/"$lang"/LC_MESSAGES
+    msgfmt --check -o "$P"/usr/share/locale/"$lang"/LC_MESSAGES/citeline.mo "$po"
+done
 
 mkdir -p "$P"/DEBIAN
 SIZE=$(du -sk "$P" | cut -f1)

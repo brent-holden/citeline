@@ -7,6 +7,8 @@ gi.require_version("Pango", "1.0")
 
 from gi.repository import Gtk, Pango  # noqa: E402
 
+from citeline.i18n import _  # noqa: E402
+
 INDENT_PX = 14  # per heading level below the top one
 
 
@@ -17,7 +19,7 @@ class SectionsButton(Gtk.MenuButton):
     """
 
     def __init__(self, on_chosen) -> None:
-        super().__init__(icon_name="view-list-symbolic", tooltip_text="Sections (PgUp/PgDn)")
+        super().__init__(icon_name="view-list-symbolic", tooltip_text=_("Sections (PgUp/PgDn)"))
         self.on_chosen = on_chosen
         self._titles: list = []
         self.list_box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)

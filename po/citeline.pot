@@ -1,0 +1,1095 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR Brent Holden and Citeline contributors
+# This file is distributed under the same license as the Citeline package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: Citeline 0.7.0\n"
+"Report-Msgid-Bugs-To: https://github.com/brent-holden/citeline/issues\n"
+"POT-Creation-Date: 2026-12-18 14:59-0500\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: citeline/about.py:16
+msgid ""
+"Scroll a script at your reading speed, from a prompter that drops down from "
+"the top of the screen, near your camera. It can follow your voice, scroll "
+"only while you talk, and take orders from a phone."
+msgstr ""
+
+#. Translators: your name(s), one per line, e.g. "Jane Doe <jane@example.com>"
+#: citeline/about.py:34
+msgid "translator-credits"
+msgstr ""
+
+#: citeline/about.py:38
+msgid "Speech recognition"
+msgstr ""
+
+#: citeline/about.py:43
+msgid "Speech models"
+msgstr ""
+
+#: citeline/about.py:44
+#, python-brace-format
+msgid ""
+"Voice follow downloads a speech model for your language when you ask for it, "
+"from the sherpa-onnx project's releases. Each model keeps the license its "
+"authors gave it; see its folder in {folder}."
+msgstr ""
+
+#: citeline/application.py:118
+msgid "Citeline is in the tray"
+msgstr ""
+
+#: citeline/application.py:119
+msgid ""
+"Click the tray icon to show the prompter, or open it again for the editor."
+msgstr ""
+
+#: citeline/application.py:340 citeline/application.py:407
+msgid "Show Prompter"
+msgstr ""
+
+#: citeline/application.py:341 citeline/application.py:408
+msgid "Play"
+msgstr ""
+
+#: citeline/application.py:343
+msgid "Edit Script…"
+msgstr ""
+
+#: citeline/application.py:344
+msgid "Open Script…"
+msgstr ""
+
+#: citeline/application.py:345
+msgid "Settings…"
+msgstr ""
+
+#: citeline/application.py:347
+msgid "About"
+msgstr ""
+
+#: citeline/application.py:348
+msgid "Quit"
+msgstr ""
+
+#: citeline/application.py:407
+msgid "Hide Prompter"
+msgstr ""
+
+#: citeline/application.py:408
+msgid "Pause"
+msgstr ""
+
+#: citeline/autostart.py:23
+msgid "Start Citeline in the system tray when you log in"
+msgstr ""
+
+#: citeline/dropdown.py:78
+msgid "Listening"
+msgstr ""
+
+#: citeline/dropdown.py:80
+msgid "Starting…"
+msgstr ""
+
+#. Translators: a speech model is downloading; {progress} is e.g. "42%"
+#: citeline/dropdown.py:83
+#, python-brace-format
+msgid "Model {progress}"
+msgstr ""
+
+#: citeline/dropdown.py:85
+msgid "Mic off"
+msgstr ""
+
+#: citeline/dropdown.py:86
+msgid "Voice"
+msgstr ""
+
+#. Translators: reading speed in words per minute
+#. Translators: your speaking pace in words per minute
+#: citeline/dropdown.py:92 citeline/session.py:187
+#, python-brace-format
+msgid "{wpm} wpm"
+msgstr ""
+
+#. Translators: {wpm} is e.g. "150 wpm"; it scrolls only while you talk
+#: citeline/dropdown.py:101
+#, python-brace-format
+msgid "{wpm} · talk"
+msgstr ""
+
+#. Translators: {model} is a speech model's name, {progress} e.g. "42%"
+#: citeline/dropdown.py:108
+#, python-brace-format
+msgid "Downloading the {model} speech model ({size} MB)… {progress}"
+msgstr ""
+
+#: citeline/dropdown.py:193 citeline/window.py:488
+msgid "Play/Pause (Space)"
+msgstr ""
+
+#: citeline/dropdown.py:195
+msgid "Slower (Down)"
+msgstr ""
+
+#: citeline/dropdown.py:197
+msgid "Faster (Up)"
+msgstr ""
+
+#: citeline/dropdown.py:199
+msgid "Back to start"
+msgstr ""
+
+#: citeline/dropdown.py:201
+msgid "Hide (Esc)"
+msgstr ""
+
+#: citeline/dropdown.py:204 citeline/window.py:496
+msgid "Follow my words (V)"
+msgstr ""
+
+#: citeline/dropdown.py:215
+msgid "Drag to move sideways · double-click to re-centre"
+msgstr ""
+
+#: citeline/firewall.py:370
+msgid "no network connection found"
+msgstr ""
+
+#: citeline/firewall.py:376
+#, python-brace-format
+msgid "firewalld didn't answer ({error})"
+msgstr ""
+
+#: citeline/importers.py:37
+msgid "too much text for a script (over 5 MB)"
+msgstr ""
+
+#: citeline/importers.py:41
+msgid "PowerPoint presentation"
+msgstr ""
+
+#: citeline/importers.py:42
+msgid "OpenDocument presentation"
+msgstr ""
+
+#: citeline/importers.py:43
+msgid "Word document"
+msgstr ""
+
+#: citeline/importers.py:44
+msgid "OpenDocument text"
+msgstr ""
+
+#: citeline/importers.py:45
+msgid "PDF"
+msgstr ""
+
+#. Translators: {extension} is e.g. ".xyz"
+#: citeline/importers.py:95
+#, python-brace-format
+msgid "can't open {extension} files"
+msgstr ""
+
+#: citeline/importers.py:97
+msgid "can't open files without an extension"
+msgstr ""
+
+#: citeline/importers.py:105
+#, python-brace-format
+msgid "file is too large ({size} MB)"
+msgstr ""
+
+#. Translators: {kind} is e.g. "Word document"
+#: citeline/importers.py:117
+#, python-brace-format
+msgid "not a valid {kind} (damaged file?)"
+msgstr ""
+
+#: citeline/importers.py:119
+#, python-brace-format
+msgid "the {kind} is damaged ({error})"
+msgstr ""
+
+#: citeline/importers.py:127
+#, python-brace-format
+msgid "no text found in this {kind}"
+msgstr ""
+
+#: citeline/importers.py:155 citeline/importers.py:189
+msgid "the file contains unsupported XML (DOCTYPE)"
+msgstr ""
+
+#: citeline/importers.py:178 citeline/importers.py:183
+#: citeline/importers.py:186
+msgid "too much text for a script (file contents too large)"
+msgstr ""
+
+#: citeline/importers.py:224
+msgid "no speaker notes or slide text found in this presentation"
+msgstr ""
+
+#. Translators: a cue line (in brackets, so voice follow skips it) before each slide's notes
+#: citeline/importers.py:229
+#, python-brace-format
+msgid "[Slide {number}]"
+msgstr ""
+
+#: citeline/importers.py:312
+msgid "not a valid PowerPoint presentation"
+msgstr ""
+
+#: citeline/importers.py:326 citeline/importers.py:463
+msgid "the presentation has no slides"
+msgstr ""
+
+#: citeline/importers.py:365
+msgid "not a valid Word document"
+msgstr ""
+
+#: citeline/importers.py:441
+msgid "not a valid OpenDocument text"
+msgstr ""
+
+#: citeline/importers.py:451
+msgid "not a valid OpenDocument presentation"
+msgstr ""
+
+#: citeline/importers.py:497
+msgid ""
+"opening PDFs needs Poppler: install poppler-glib (or poppler-utils for the "
+"pdftotext command)"
+msgstr ""
+
+#: citeline/importers.py:509
+#, python-brace-format
+msgid "can't read this PDF ({error})"
+msgstr ""
+
+#: citeline/importers.py:525
+#, python-brace-format
+msgid "can't run pdftotext ({error})"
+msgstr ""
+
+#: citeline/importers.py:531
+msgid "reading the PDF took too long"
+msgstr ""
+
+#: citeline/importers.py:533
+msgid "can't read this PDF (damaged or password-protected?)"
+msgstr ""
+
+#: citeline/main.py:29
+msgid "show or hide the prompter"
+msgstr ""
+
+#: citeline/main.py:30
+msgid "play or pause (shows the prompter if hidden)"
+msgstr ""
+
+#: citeline/main.py:31
+msgid "scroll 10 wpm faster"
+msgstr ""
+
+#: citeline/main.py:32
+msgid "scroll 10 wpm slower"
+msgstr ""
+
+#: citeline/main.py:33
+msgid "back to the start of the script"
+msgstr ""
+
+#: citeline/main.py:34
+msgid "voice follow on/off"
+msgstr ""
+
+#: citeline/main.py:59
+msgid "A teleprompter that drops down from the top of the screen."
+msgstr ""
+
+#: citeline/main.py:60
+msgid ""
+"The control flags act on the running Citeline (starting it if it isn't "
+"running), so you can bind them to keyboard shortcuts."
+msgstr ""
+
+#: citeline/main.py:63
+msgid "a .txt or .md script to load and start"
+msgstr ""
+
+#: citeline/main.py:70
+msgid "a control flag can't be combined with a script"
+msgstr ""
+
+#. Translators: a command-line error
+#: citeline/main.py:82
+#, python-brace-format
+msgid "error: couldn't reach the session bus: {error}"
+msgstr ""
+
+#: citeline/main.py:120
+#, python-brace-format
+msgid "error: {error}"
+msgstr ""
+
+#: citeline/placement.py:49
+msgid "Monitor"
+msgstr ""
+
+#. Translators: the name of a script sent from the phone remote without one
+#: citeline/remote.py:286 citeline/remote.py:296
+msgid "From phone"
+msgstr ""
+
+#. Translators: shown in Settings as "Couldn't start: …"
+#: citeline/remote.py:430
+#, python-brace-format
+msgid "no free port in {first}–{last}: {error}"
+msgstr ""
+
+#. Translators: {file} is a file name or path, {reason} what went wrong
+#: citeline/script.py:16
+#, python-brace-format
+msgid "{file}: {reason}"
+msgstr ""
+
+#: citeline/script.py:24 citeline/window.py:584
+msgid "Untitled"
+msgstr ""
+
+#: citeline/script.py:57
+#, python-brace-format
+msgid "not valid UTF-8 ({error})"
+msgstr ""
+
+#: citeline/sections_menu.py:22
+msgid "Sections (PgUp/PgDn)"
+msgstr ""
+
+#: citeline/session.py:26
+msgid "Fixed speed"
+msgstr ""
+
+#: citeline/session.py:27
+msgid "While I talk"
+msgstr ""
+
+#: citeline/session.py:28 citeline/settings_dialog.py:240
+msgid "Follow my words"
+msgstr ""
+
+#: citeline/session.py:74
+msgid "GStreamer is not installed"
+msgstr ""
+
+#. Translators: time left to read the script, e.g. "2:05 left"
+#: citeline/session.py:183
+#, python-brace-format
+msgid "{time} left"
+msgstr ""
+
+#: citeline/session.py:412 citeline/speech/listener.py:152
+#, python-brace-format
+msgid "Couldn't open the microphone: {error}"
+msgstr ""
+
+#: citeline/settings_dialog.py:21
+msgid "show/hide"
+msgstr ""
+
+#: citeline/settings_dialog.py:22
+msgid "play/pause"
+msgstr ""
+
+#: citeline/settings_dialog.py:23
+msgid "faster"
+msgstr ""
+
+#: citeline/settings_dialog.py:24
+msgid "slower"
+msgstr ""
+
+#: citeline/settings_dialog.py:25
+msgid "back to start"
+msgstr ""
+
+#: citeline/settings_dialog.py:26
+msgid "voice follow"
+msgstr ""
+
+#: citeline/settings_dialog.py:29
+msgid "Needs GStreamer (gir1.2-gstreamer-1.0 / gstreamer1) to list microphones"
+msgstr ""
+
+#. Translators: {keys} is a key combination, {action} what it does (e.g. "show/hide")
+#: citeline/settings_dialog.py:35
+#, python-brace-format
+msgid "{keys} {action}"
+msgstr ""
+
+#: citeline/settings_dialog.py:73 citeline/shortcuts_dialog.py:26
+msgid "Settings"
+msgstr ""
+
+#: citeline/settings_dialog.py:86
+msgid "Typography"
+msgstr ""
+
+#: citeline/settings_dialog.py:100
+msgid "Font family"
+msgstr ""
+
+#: citeline/settings_dialog.py:105
+msgid "Font size"
+msgstr ""
+
+#: citeline/settings_dialog.py:113
+msgid "Line spacing"
+msgstr ""
+
+#: citeline/settings_dialog.py:121
+msgid "Text color"
+msgstr ""
+
+#: citeline/settings_dialog.py:124 citeline/shortcuts_dialog.py:63
+msgid "Prompter"
+msgstr ""
+
+#: citeline/settings_dialog.py:127
+msgid "Drop down from the top of the screen"
+msgstr ""
+
+#: citeline/settings_dialog.py:128
+msgid "In the editor window"
+msgstr ""
+
+#: citeline/settings_dialog.py:134
+msgid "Show the prompter"
+msgstr ""
+
+#: citeline/settings_dialog.py:139
+msgid "Drop-down width"
+msgstr ""
+
+#: citeline/settings_dialog.py:144
+msgid "Drop-down height"
+msgstr ""
+
+#: citeline/settings_dialog.py:149
+msgid "Drop-down font size"
+msgstr ""
+
+#: citeline/settings_dialog.py:153
+msgid "The one under the pointer"
+msgstr ""
+
+#. Translators: {name} is a monitor (e.g. "HDMI-1") or a microphone
+#: citeline/settings_dialog.py:157 citeline/settings_dialog.py:653
+#, python-brace-format
+msgid "{name} (not connected)"
+msgstr ""
+
+#: citeline/settings_dialog.py:164
+msgid "Drop down on"
+msgstr ""
+
+#: citeline/settings_dialog.py:168
+msgid "Pixels right (+) or left (−) of the screen centre"
+msgstr ""
+
+#: citeline/settings_dialog.py:170
+msgid "Sideways offset"
+msgstr ""
+
+#: citeline/settings_dialog.py:171
+msgid "Or drag the handle on the drop-down's controls"
+msgstr ""
+
+#: citeline/settings_dialog.py:174
+msgid "Show time left and pace"
+msgstr ""
+
+#: citeline/settings_dialog.py:180
+msgid "Behavior"
+msgstr ""
+
+#: citeline/settings_dialog.py:183
+msgid "3-second countdown before scrolling"
+msgstr ""
+
+#: citeline/settings_dialog.py:190
+msgid "Start at login"
+msgstr ""
+
+#: citeline/settings_dialog.py:193
+msgid "In the system tray, ready to drop down"
+msgstr ""
+
+#: citeline/settings_dialog.py:201
+msgid "Default speed (words per minute)"
+msgstr ""
+
+#: citeline/settings_dialog.py:209 citeline/window.py:287
+msgid "Scrolling"
+msgstr ""
+
+#: citeline/settings_dialog.py:210
+msgid "Fixed speed · only while you talk · follow the words you say"
+msgstr ""
+
+#: citeline/settings_dialog.py:213
+msgid "System-wide shortcuts"
+msgstr ""
+
+#: citeline/settings_dialog.py:217
+msgid "Control the prompter while another app has focus"
+msgstr ""
+
+#: citeline/settings_dialog.py:220 citeline/settings_dialog.py:386
+msgid "Set Up…"
+msgstr ""
+
+#: citeline/settings_dialog.py:222
+msgid "Keys"
+msgstr ""
+
+#: citeline/settings_dialog.py:233
+msgid "Voice follow"
+msgstr ""
+
+#: citeline/settings_dialog.py:234
+msgid ""
+"Scrolls the drop-down to keep up with your voice and highlights the words "
+"you've said. Speech is recognised on this computer; audio never leaves it. "
+"Models download once per language."
+msgstr ""
+
+#: citeline/settings_dialog.py:248
+msgid "Language"
+msgstr ""
+
+#: citeline/settings_dialog.py:257
+msgid "Speech model"
+msgstr ""
+
+#: citeline/settings_dialog.py:263
+msgid "Model status"
+msgstr ""
+
+#: citeline/settings_dialog.py:264
+msgid "Download"
+msgstr ""
+
+#: citeline/settings_dialog.py:268
+msgid "Remove this model to free disk space"
+msgstr ""
+
+#: citeline/settings_dialog.py:277
+msgid "Microphone"
+msgstr ""
+
+#: citeline/settings_dialog.py:286
+msgid "Test"
+msgstr ""
+
+#: citeline/settings_dialog.py:289
+msgid "Input level"
+msgstr ""
+
+#: citeline/settings_dialog.py:290
+msgid "Speak to check this microphone hears you"
+msgstr ""
+
+#: citeline/settings_dialog.py:303
+msgid "Spoken-word highlight"
+msgstr ""
+
+#: citeline/settings_dialog.py:311
+msgid "Phone remote"
+msgstr ""
+
+#: citeline/settings_dialog.py:312
+msgid ""
+"Control the prompter from a phone or tablet on the same network: play/pause, "
+"speed, jump, and send a new script. Anyone with the link can control the "
+"prompter, so share it only with your crew."
+msgstr ""
+
+#: citeline/settings_dialog.py:319
+msgid "Allow phone remote"
+msgstr ""
+
+#: citeline/settings_dialog.py:331
+msgid "Scan with your phone's camera"
+msgstr ""
+
+#: citeline/settings_dialog.py:346 citeline/settings_dialog.py:349
+msgid "New link"
+msgstr ""
+
+#: citeline/settings_dialog.py:349
+msgid "Makes a new secret link; the old one stops working"
+msgstr ""
+
+#: citeline/settings_dialog.py:356
+msgid "Port"
+msgstr ""
+
+#: citeline/settings_dialog.py:357
+msgid "If it's busy, the next free port is used"
+msgstr ""
+
+#. Translators: {shortcuts} lists the default keys, e.g. "Ctrl+Alt+P show/hide · …"
+#: citeline/settings_dialog.py:376
+#, python-brace-format
+msgid "Off ({shortcuts})"
+msgstr ""
+
+#: citeline/settings_dialog.py:377
+msgid "Checking…"
+msgstr ""
+
+#: citeline/settings_dialog.py:380
+#, python-brace-format
+msgid ""
+"Not set up yet. Set Up asks your desktop to add {shortcuts} (you can pick "
+"other keys there)."
+msgstr ""
+
+#: citeline/settings_dialog.py:384
+#, python-brace-format
+msgid "Your desktop doesn't offer system-wide shortcuts ({shortcuts})"
+msgstr ""
+
+#: citeline/settings_dialog.py:386
+msgid "Change…"
+msgstr ""
+
+#: citeline/settings_dialog.py:407 citeline/settings_dialog.py:443
+msgid "Checking the firewall…"
+msgstr ""
+
+#: citeline/settings_dialog.py:410
+msgid "Check again"
+msgstr ""
+
+#: citeline/settings_dialog.py:419
+msgid "Copy command"
+msgstr ""
+
+#: citeline/settings_dialog.py:423
+msgid "Fix Now"
+msgstr ""
+
+#: citeline/settings_dialog.py:424
+msgid "Asks for your password"
+msgstr ""
+
+#: citeline/settings_dialog.py:466
+msgid "The firewall lets your network connect"
+msgstr ""
+
+#. Translators: {zone} is a firewalld zone name, e.g. "FedoraWorkstation"
+#: citeline/settings_dialog.py:469
+#, python-brace-format
+msgid "firewalld (zone “{zone}”) allows port {port}"
+msgstr ""
+
+#: citeline/settings_dialog.py:471
+msgid "ufw, the firewall, is turned off"
+msgstr ""
+
+#: citeline/settings_dialog.py:473
+msgid "No firewall found"
+msgstr ""
+
+#: citeline/settings_dialog.py:475
+msgid "The firewall blocks the phone remote"
+msgstr ""
+
+#: citeline/settings_dialog.py:476
+#, python-brace-format
+msgid ""
+"Your firewall (zone “{zone}”) rejects connections to port {port}, so the "
+"link won't open on your phone."
+msgstr ""
+
+#: citeline/settings_dialog.py:479
+msgid "The firewall (ufw) may block the phone remote"
+msgstr ""
+
+#: citeline/settings_dialog.py:480
+msgid ""
+"Citeline can't check ufw from inside its sandbox. ufw is off by default; if "
+"you've turned it on, it blocks the link."
+msgstr ""
+
+#: citeline/settings_dialog.py:483
+msgid ""
+"ufw is on, and its rules can't be read without root. If the link doesn't "
+"open on your phone, allow the port."
+msgstr ""
+
+#: citeline/settings_dialog.py:486
+msgid "Couldn't check the firewall"
+msgstr ""
+
+#: citeline/settings_dialog.py:496
+msgid "Click Fix Now (asks for your password), or run this in a terminal."
+msgstr ""
+
+#: citeline/settings_dialog.py:498
+msgid ""
+"Run this in a terminal (the app can't change the firewall from its sandbox)."
+msgstr ""
+
+#: citeline/settings_dialog.py:499
+msgid "Run this in a terminal."
+msgstr ""
+
+#. Translators: {subnet} is e.g. "192.168.1.0/24"
+#: citeline/settings_dialog.py:502
+#, python-brace-format
+msgid ""
+"It allows port {port} only from your local network ({subnet}); run it again "
+"if you move to another network."
+msgstr ""
+
+#: citeline/settings_dialog.py:505
+#, python-brace-format
+msgid ""
+"It allows port {port} only; run it again if you move to another network."
+msgstr ""
+
+#. Translators: how to run the command, then what it does
+#: citeline/settings_dialog.py:509
+#, python-brace-format
+msgid "{how} {allows}"
+msgstr ""
+
+#: citeline/settings_dialog.py:526
+#, python-brace-format
+msgid "Couldn't run pkexec: {error}"
+msgstr ""
+
+#: citeline/settings_dialog.py:540
+#, python-brace-format
+msgid "exit status {status}"
+msgstr ""
+
+#: citeline/settings_dialog.py:541
+msgid "Cancelled"
+msgstr ""
+
+#: citeline/settings_dialog.py:542
+#, python-brace-format
+msgid "Didn't work: {reason}"
+msgstr ""
+
+#: citeline/settings_dialog.py:574
+#, python-brace-format
+msgid "Couldn't start: {error}"
+msgstr ""
+
+#: citeline/settings_dialog.py:576
+msgid "No network connection found"
+msgstr ""
+
+#: citeline/settings_dialog.py:579
+msgid "Open this link on your phone (same Wi-Fi or network)"
+msgstr ""
+
+#: citeline/settings_dialog.py:581
+msgid "Off"
+msgstr ""
+
+#: citeline/settings_dialog.py:586
+msgid "Copy link"
+msgstr ""
+
+#: citeline/settings_dialog.py:637 citeline/settings_dialog.py:646
+msgid "System default"
+msgstr ""
+
+#. Translators: {name} is the microphone the system uses by default
+#: citeline/settings_dialog.py:645
+#, python-brace-format
+msgid "System default ({name})"
+msgstr ""
+
+#: citeline/settings_dialog.py:661
+msgid "Microphone list unavailable (no PulseAudio/PipeWire)"
+msgstr ""
+
+#: citeline/settings_dialog.py:687
+#, python-brace-format
+msgid "Couldn't open this microphone: {error}"
+msgstr ""
+
+#. Translators: {model} is a speech model's name, {size} its download size
+#: citeline/settings_dialog.py:726
+#, python-brace-format
+msgid "{model} ({size} MB)"
+msgstr ""
+
+#. Translators: {model} is e.g. "English (Zipformer 20M, fast) (70 MB)"
+#: citeline/settings_dialog.py:729
+#, python-brace-format
+msgid "Recommended: {model}"
+msgstr ""
+
+#. Translators: {progress} is e.g. "42%" (or empty)
+#: citeline/settings_dialog.py:767
+#, python-brace-format
+msgid "Downloading… {progress}"
+msgstr ""
+
+#. Translators: {license} is the model's license, e.g. "Apache-2.0"
+#: citeline/settings_dialog.py:770
+#, python-brace-format
+msgid "Installed ({size} MB on disk) · {license}"
+msgstr ""
+
+#: citeline/settings_dialog.py:775
+#, python-brace-format
+msgid ""
+"Not downloaded ({size} MB) · {license}. Downloads automatically the first "
+"time you use voice follow."
+msgstr ""
+
+#: citeline/settings_dialog.py:791
+#, python-brace-format
+msgid "Download failed: {error}"
+msgstr ""
+
+#: citeline/shortcuts_dialog.py:25
+msgid "Start the prompter"
+msgstr ""
+
+#: citeline/shortcuts_dialog.py:27
+msgid "Keyboard shortcuts"
+msgstr ""
+
+#: citeline/shortcuts_dialog.py:28
+msgid "Main menu"
+msgstr ""
+
+#: citeline/shortcuts_dialog.py:31
+msgid "Play / pause (with voice follow: start / stop listening)"
+msgstr ""
+
+#: citeline/shortcuts_dialog.py:32
+msgid "Voice follow on / off"
+msgstr ""
+
+#: citeline/shortcuts_dialog.py:33
+msgid "Faster / slower (±10 wpm)"
+msgstr ""
+
+#: citeline/shortcuts_dialog.py:34
+msgid "Next / previous section"
+msgstr ""
+
+#: citeline/shortcuts_dialog.py:35
+msgid "Toggle fullscreen (in the editor window)"
+msgstr ""
+
+#: citeline/shortcuts_dialog.py:36
+msgid "Leave fullscreen / slide the drop-down away"
+msgstr ""
+
+#: citeline/shortcuts_dialog.py:62
+msgid "Editor"
+msgstr ""
+
+#: citeline/shortcuts_dialog.py:65
+msgid "System-wide"
+msgstr ""
+
+#: citeline/shortcuts.py:58
+msgid "Show or hide the prompter"
+msgstr ""
+
+#: citeline/shortcuts.py:59
+msgid "Play or pause the prompter"
+msgstr ""
+
+#: citeline/shortcuts.py:60
+msgid "Scroll faster"
+msgstr ""
+
+#: citeline/shortcuts.py:61
+msgid "Scroll slower"
+msgstr ""
+
+#: citeline/shortcuts.py:62
+msgid "Back to the start of the script"
+msgstr ""
+
+#: citeline/shortcuts.py:63
+msgid "Voice follow on or off"
+msgstr ""
+
+#: citeline/speech/engine.py:48
+#, python-brace-format
+msgid "sherpa-onnx is not installed ({error}). Install it with: {command}"
+msgstr ""
+
+#: citeline/speech/listener.py:41
+#, python-brace-format
+msgid "GStreamer element missing: {elements}"
+msgid_plural "GStreamer elements missing: {elements}"
+msgstr[0] ""
+msgstr[1] ""
+
+#: citeline/speech/listener.py:133
+#, python-brace-format
+msgid "Couldn't load the speech model: {error}"
+msgstr ""
+
+#: citeline/speech/listener.py:164
+msgid "Couldn't start the microphone"
+msgstr ""
+
+#: citeline/speech/listener.py:180
+#, python-brace-format
+msgid "Microphone error: {error}"
+msgstr ""
+
+#: citeline/speech/microphones.py:42
+msgid "GStreamer (Gst typelib) is not installed"
+msgstr ""
+
+#: citeline/speech/microphones.py:156
+msgid "The chosen microphone isn't connected; using the system default."
+msgstr ""
+
+#: citeline/speech/microphones.py:198
+msgid "couldn't open the microphone"
+msgstr ""
+
+#: citeline/speech/model.py:229
+#, python-brace-format
+msgid "unsafe path in model archive: {path}"
+msgstr ""
+
+#: citeline/speech/model.py:236
+#, python-brace-format
+msgid "model archive is missing {files}"
+msgstr ""
+
+#: citeline/voice_follow.py:29
+#, python-brace-format
+msgid ""
+"Not hearing anything from {mic}. Check it isn't muted, or pick another "
+"microphone in Settings → Voice follow."
+msgstr ""
+
+#: citeline/voice_follow.py:31
+msgid ""
+"I can hear you, but the words don't match the script. Is the language right? "
+"(Settings → Voice follow → Language)"
+msgstr ""
+
+#: citeline/voice_follow.py:46
+msgid ""
+"GStreamer isn't installed (needed for the microphone): install gstreamer1-"
+"plugins-good, or gir1.2-gstreamer-1.0 and gstreamer1.0-pulseaudio"
+msgstr ""
+
+#: citeline/voice_follow.py:296
+msgid "the microphone"
+msgstr ""
+
+#: citeline/voice_follow.py:344
+#, python-brace-format
+msgid "Couldn't download the speech model: {error}"
+msgstr ""
+
+#: citeline/window.py:39
+msgid "Scripts and documents"
+msgstr ""
+
+#: citeline/window.py:44
+msgid "All files"
+msgstr ""
+
+#: citeline/window.py:112
+msgid "Open a script file"
+msgstr ""
+
+#: citeline/window.py:123
+msgid "Open a recent script"
+msgstr ""
+
+#: citeline/window.py:133
+msgid "_Settings"
+msgstr ""
+
+#: citeline/window.py:134
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+#: citeline/window.py:135
+msgid "_About Citeline"
+msgstr ""
+
+#: citeline/window.py:139
+msgid "Main Menu"
+msgstr ""
+
+#: citeline/window.py:143
+msgid "Toggle fullscreen (F)"
+msgstr ""
+
+#: citeline/window.py:216
+msgid "Paste your script here, then press Start (or Ctrl+Enter)."
+msgstr ""
+
+#: citeline/window.py:243
+msgid "Reading speed — changes apply live while reading"
+msgstr ""
+
+#: citeline/window.py:251
+msgid "Start"
+msgstr ""
+
+#: citeline/window.py:261
+msgid "Scroll at the speed set here"
+msgstr ""
+
+#: citeline/window.py:262
+msgid "Scroll at this speed, but only while you're talking"
+msgstr ""
+
+#: citeline/window.py:263
+msgid "Follow the words you say and highlight them"
+msgstr ""
+
+#: citeline/window.py:280
+msgid "Speed"
+msgstr ""
+
+#: citeline/window.py:375
+msgid "No recent scripts"
+msgstr ""
+
+#: citeline/window.py:503
+msgid "Flip horizontally (mirror rigs)"
+msgstr ""
+
+#: citeline/window.py:508
+msgid "Flip vertically (mirror rigs)"
+msgstr ""

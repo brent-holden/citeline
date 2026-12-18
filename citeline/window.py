@@ -11,7 +11,8 @@ from citeline import importers  # noqa: E402
 from citeline import library  # noqa: E402
 from citeline import session as modes  # noqa: E402
 from citeline import voice_follow  # noqa: E402
-from citeline.dropdown import rgba, voice_text  # noqa: E402
+from citeline.dropdown import download_text, rgba, speed_text, wpm_text  # noqa: E402
+from citeline.i18n import _  # noqa: E402
 from citeline.prompt_view import PromptView  # noqa: E402
 from citeline.script import Script, ScriptError  # noqa: E402
 from citeline.sections_menu import SectionsButton  # noqa: E402
@@ -35,12 +36,12 @@ WINDOW_ACCELS = {"win.settings": [SETTINGS_ACCEL], "win.shortcuts": [SHORTCUTS_A
 
 def script_file_filters() -> Gio.ListStore:
     """Open-dialog filters: scripts and documents (default), then all files."""
-    scripts = Gtk.FileFilter(name="Scripts and documents")
+    scripts = Gtk.FileFilter(name=_("Scripts and documents"))
     for mime in ("text/plain", "text/markdown", *importers.MIME_TYPES):
         scripts.add_mime_type(mime)
     for ext in ("txt", "md", *(e.lstrip(".") for e in importers.DOCUMENT_TYPES)):
         scripts.add_suffix(ext)
-    everything = Gtk.FileFilter(name="All files")
+    everything = Gtk.FileFilter(name=_("All files"))
     everything.add_pattern("*")
     filters = Gio.ListStore.new(Gtk.FileFilter)
     filters.append(scripts)
@@ -108,7 +109,7 @@ class MainWindow(Adw.ApplicationWindow):
         bar = Gtk.HeaderBar()
 
         open_button = Gtk.Button(icon_name="document-open-symbolic")
-        open_button.set_tooltip_text("Open a script file")
+        open_button.set_tooltip_text(_("Open a script file"))
         open_button.connect("clicked", self._on_open_clicked)
         bar.pack_start(open_button)
 
@@ -119,7 +120,7 @@ class MainWindow(Adw.ApplicationWindow):
         recent_popover.connect("show", lambda *_: self.refresh_recent())
         self.recent_button = Gtk.MenuButton(icon_name="document-open-recent-symbolic",
                                             popover=recent_popover)
-        self.recent_button.set_tooltip_text("Open a recent script")
+        self.recent_button.set_tooltip_text(_("Open a recent script"))
         bar.pack_start(self.recent_button)
         self.refresh_recent()
 
@@ -129,17 +130,17 @@ class MainWindow(Adw.ApplicationWindow):
         # The primary menu (GNOME HIG): Settings, Keyboard Shortcuts, About.
         self.main_menu = Gio.Menu()
         section = Gio.Menu()
-        section.append("_Settings", "win.settings")
-        section.append("_Keyboard Shortcuts", "win.shortcuts")
-        section.append("_About Citeline", "win.about")
+        section.append(_("_Settings"), "win.settings")
+        section.append(_("_Keyboard Shortcuts"), "win.shortcuts")
+        section.append(_("_About Citeline"), "win.about")
         self.main_menu.append_section(None, section)
         self.menu_button = Gtk.MenuButton(icon_name="open-menu-symbolic",
                                           menu_model=self.main_menu, primary=True)
-        self.menu_button.set_tooltip_text("Main Menu")
+        self.menu_button.set_tooltip_text(_("Main Menu"))
         bar.pack_end(self.menu_button)
 
         self.fullscreen_button = Gtk.Button(icon_name="view-fullscreen-symbolic")
-        self.fullscreen_button.set_tooltip_text("Toggle fullscreen (F)")
+        self.fullscreen_button.set_tooltip_text(_("Toggle fullscreen (F)"))
         self.fullscreen_button.connect("clicked", lambda *_: self.toggle_fullscreen())
         bar.pack_end(self.fullscreen_button)
         self.connect(
@@ -212,7 +213,7 @@ class MainWindow(Adw.ApplicationWindow):
         box.set_margin_end(18)
 
         label = Gtk.Label(
-            label="Paste your script here, then press Start (or Ctrl+Enter)."
+            label=_("Paste your script here, then press Start (or Ctrl+Enter).")
         )
         label.set_halign(Gtk.Align.START)
         box.append(label)
@@ -239,15 +240,15 @@ class MainWindow(Adw.ApplicationWindow):
         )
         self.editor_speed_scale = Gtk.Scale(adjustment=self.editor_speed, hexpand=True)
         self.editor_speed_scale.set_draw_value(False)
-        self.editor_speed_scale.set_tooltip_text("Reading speed — changes apply live while reading")
+        self.editor_speed_scale.set_tooltip_text(_("Reading speed — changes apply live while reading"))
         for mark in (100, 200, 300):
             self.editor_speed_scale.add_mark(mark, Gtk.PositionType.BOTTOM, None)
-        self.editor_speed_label = Gtk.Label(label=f"{int(self.editor_speed.get_value())} wpm")
+        self.editor_speed_label = Gtk.Label(label=wpm_text(self.editor_speed.get_value()))
         self.editor_speed_label.set_width_chars(8)
         self.editor_speed_label.set_xalign(1.0)
         self.editor_speed.connect("value-changed", self._on_editor_speed_changed)
 
-        self.start_button = Gtk.Button(label="Start")
+        self.start_button = Gtk.Button(label=_("Start"))
         self.start_button.add_css_class("suggested-action")
         self.start_button.connect("clicked", lambda *_: self._on_start_from_editor())
 
@@ -257,13 +258,13 @@ class MainWindow(Adw.ApplicationWindow):
         icons = {modes.SPEED: "media-playback-start-symbolic",
                  modes.ACTIVATED: "microphone-sensitivity-medium-symbolic",
                  modes.VOICE: "audio-input-microphone-symbolic"}
-        tips = {modes.SPEED: "Scroll at the speed set here",
-                modes.ACTIVATED: "Scroll at this speed, but only while you're talking",
-                modes.VOICE: "Follow the words you say and highlight them"}
+        tips = {modes.SPEED: _("Scroll at the speed set here"),
+                modes.ACTIVATED: _("Scroll at this speed, but only while you're talking"),
+                modes.VOICE: _("Follow the words you say and highlight them")}
         group = None
         for mode in modes.MODES:
             button = Gtk.ToggleButton(tooltip_text=tips[mode])
-            button.set_child(Adw.ButtonContent(icon_name=icons[mode], label=modes.MODE_LABELS[mode]))
+            button.set_child(Adw.ButtonContent(icon_name=icons[mode], label=_(modes.MODE_LABELS[mode])))
             if group is not None:
                 button.set_group(group)
             group = group or button
@@ -276,14 +277,14 @@ class MainWindow(Adw.ApplicationWindow):
         self._sync_speed_sensitivity()
 
         bottom = Gtk.Box(spacing=12)
-        speed_caption = Gtk.Label(label="Speed")
+        speed_caption = Gtk.Label(label=_("Speed"))
         speed_caption.add_css_class("dim-label")
         bottom.append(speed_caption)
         bottom.append(self.editor_speed_scale)
         bottom.append(self.editor_speed_label)
         bottom.append(self.start_button)
         mode_row = Gtk.Box(spacing=12)
-        mode_caption = Gtk.Label(label="Scrolling")
+        mode_caption = Gtk.Label(label=_("Scrolling"))
         mode_caption.add_css_class("dim-label")
         mode_row.append(mode_caption)
         mode_row.append(mode_box)
@@ -297,7 +298,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _on_editor_speed_changed(self, adjustment) -> None:
         wpm = int(round(adjustment.get_value()))
-        self.editor_speed_label.set_text(f"{wpm} wpm")
+        self.editor_speed_label.set_text(wpm_text(wpm))
         self.controller.set_speed(wpm)  # in-window prompter picks it up on Start
         if self.settings.get("default_wpm") != wpm:
             self.settings.set("default_wpm", wpm)
@@ -371,7 +372,7 @@ class MainWindow(Adw.ApplicationWindow):
             row.path = path
             self.recent_list.append(row)
         if not paths:
-            empty = Gtk.Label(label="No recent scripts", margin_top=12, margin_bottom=12,
+            empty = Gtk.Label(label=_("No recent scripts"), margin_top=12, margin_bottom=12,
                               margin_start=12, margin_end=12)
             empty.add_css_class("dim-label")
             self.recent_list.append(empty)
@@ -480,11 +481,11 @@ class MainWindow(Adw.ApplicationWindow):
             step_increment=1, page_increment=WPM_STEP,
         )
         self.speed_adjustment.connect("value-changed", self._on_speed_changed)
-        self.wpm_label = Gtk.Label(label=f"{int(self.controller.wpm)} wpm")
+        self.wpm_label = Gtk.Label(label=wpm_text(self.controller.wpm))
         self.wpm_label.set_width_chars(9)
 
         self.play_button = Gtk.Button(icon_name="media-playback-start-symbolic")
-        self.play_button.set_tooltip_text("Play/Pause (Space)")
+        self.play_button.set_tooltip_text(_("Play/Pause (Space)"))
         self.play_button.connect("clicked", lambda *_: self.start_playback())
 
         self.speed_scale = Gtk.Scale(adjustment=self.speed_adjustment)
@@ -492,19 +493,19 @@ class MainWindow(Adw.ApplicationWindow):
         self.speed_scale.set_hexpand(True)
 
         self.mic_button = Gtk.ToggleButton(icon_name="audio-input-microphone-symbolic")
-        self.mic_button.set_tooltip_text("Follow my words (V)")
+        self.mic_button.set_tooltip_text(_("Follow my words (V)"))
         self.mic_button.set_active(self.session.mode == modes.VOICE)
         self.mic_button.connect("toggled", self._on_mic_toggled)
 
         self.flip_h_button = Gtk.ToggleButton(
             icon_name="object-flip-horizontal-symbolic"
         )
-        self.flip_h_button.set_tooltip_text("Flip horizontally (mirror rigs)")
+        self.flip_h_button.set_tooltip_text(_("Flip horizontally (mirror rigs)"))
         self.flip_h_button.set_active(self.settings.get("flip_horizontal"))
         self.flip_v_button = Gtk.ToggleButton(
             icon_name="object-flip-vertical-symbolic"
         )
-        self.flip_v_button.set_tooltip_text("Flip vertically (mirror rigs)")
+        self.flip_v_button.set_tooltip_text(_("Flip vertically (mirror rigs)"))
         self.flip_v_button.set_active(self.settings.get("flip_vertical"))
         self.flip_h_button.connect("toggled", lambda *_: self._on_flip_changed())
         self.flip_v_button.connect("toggled", lambda *_: self._on_flip_changed())
@@ -579,8 +580,8 @@ class MainWindow(Adw.ApplicationWindow):
         if self._time_source is None:
             self._time_source = GLib.timeout_add(TIME_REFRESH_MS, self._refresh_time)
 
-    def set_script_from_text(self, text: str, name: str = "Untitled") -> None:
-        self.set_script(Script(text=text, name=name))
+    def set_script_from_text(self, text: str, name: str | None = None) -> None:
+        self.set_script(Script(text=text, name=_("Untitled") if name is None else name))
 
     # --- playback -----------------------------------------------------------------
 
@@ -618,8 +619,7 @@ class MainWindow(Adw.ApplicationWindow):
             self._show_controls()
         elif state == voice_follow.DOWNLOADING:
             spec = self.session.voice.spec
-            self._show_status(f"Downloading the {spec.label} speech model "
-                              f"({spec.download_mb} MB)… {detail}")
+            self._show_status(download_text(spec, detail))
         elif state == voice_follow.LISTENING and detail:
             self._show_status(detail)
             GLib.timeout_add_seconds(8, self._hide_notice, detail)
@@ -656,9 +656,7 @@ class MainWindow(Adw.ApplicationWindow):
         if self.mic_button.get_active() != (mode == modes.VOICE):
             self.mic_button.set_active(mode == modes.VOICE)
         self.speed_scale.set_sensitive(mode != modes.VOICE)
-        wpm = f"{int(round(self.controller.wpm))} wpm"
-        self.wpm_label.set_text(voice_text(self.session.voice) if mode == modes.VOICE
-                                else f"{wpm} · talk" if mode == modes.ACTIVATED else wpm)
+        self.wpm_label.set_text(speed_text(mode, self.controller.wpm, self.session.voice))
         listening = ((mode == modes.VOICE and self.session.voice.state == voice_follow.LISTENING)
                      or (mode == modes.ACTIVATED and self.session.activity.running))
         self.mic_indicator.set_visible(listening)

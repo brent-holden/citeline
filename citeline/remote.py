@@ -27,6 +27,8 @@ from urllib.parse import parse_qs, urlsplit
 
 from gi.repository import GLib
 
+from citeline.i18n import _
+
 DEFAULT_PORT = 8765
 PORT_TRIES = 10            # busy? try port+1 … port+9
 MAX_BODY = 512 * 1024      # bytes; plenty for a script, small enough to be harmless
@@ -280,7 +282,8 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _script(self) -> None:
         data = self._read_json()
-        text, name = data.get("text"), data.get("name") or "From phone"
+        # Translators: the name of a script sent from the phone remote without one
+        text, name = data.get("text"), data.get("name") or _("From phone")
         if not isinstance(text, str) or not text.strip():
             raise _BadRequest(400, "the script is empty")
         if not isinstance(name, str):
@@ -290,7 +293,7 @@ class _Handler(BaseHTTPRequestHandler):
             name.encode("utf-8")
         except UnicodeEncodeError:
             raise _BadRequest(400, "the script isn't valid Unicode") from None
-        name = " ".join(name.split())[:MAX_NAME] or "From phone"
+        name = " ".join(name.split())[:MAX_NAME] or _("From phone")
         controller = self.remote.controller
 
         def run():
@@ -423,7 +426,9 @@ class RemoteServer:
                 name="citeline-remote", daemon=True)
             self._thread.start()
             return self.port
-        raise OSError(f"no free port in {ports[0]}–{ports[-1]}: {error}")
+        # Translators: shown in Settings as "Couldn't start: …"
+        raise OSError(_("no free port in {first}–{last}: {error}").format(
+            first=ports[0], last=ports[-1], error=error))
 
     def stop(self) -> None:
         httpd, self._httpd = self._httpd, None

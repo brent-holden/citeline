@@ -15,6 +15,7 @@ gi.require_version("Gst", "1.0")
 
 from gi.repository import GLib, Gst  # noqa: E402
 
+from citeline.i18n import _, ngettext  # noqa: E402
 from citeline.speech.engine import SAMPLE_RATE, Recognizer  # noqa: E402
 
 DEFAULT_SOURCE = "pulsesrc"
@@ -37,7 +38,8 @@ def capture_available(source: str = DEFAULT_SOURCE) -> str | None:
     missing = [e for e in (element, "audioconvert", "audioresample", "level", "appsink")
                if Gst.ElementFactory.find(e) is None]
     if missing:
-        return f"GStreamer element(s) missing: {', '.join(missing)}"
+        return ngettext("GStreamer element missing: {elements}", "GStreamer elements missing: {elements}",
+                        len(missing)).format(elements=", ".join(missing))
     return None
 
 
@@ -128,7 +130,7 @@ class Listener:
             return GLib.SOURCE_REMOVE  # stopped while loading
         self._loading = False
         if error:
-            self._fail(f"Couldn't load the speech model: {error}")
+            self._fail(_("Couldn't load the speech model: {error}").format(error=error))
         else:
             self._start_pipeline()
         return GLib.SOURCE_REMOVE
@@ -147,7 +149,7 @@ class Listener:
                 "appsink name=sink emit-signals=true sync=false max-buffers=50 drop=true"
             )
         except GLib.Error as exc:
-            self._fail(f"Couldn't open the microphone: {exc.message}")
+            self._fail(_("Couldn't open the microphone: {error}").format(error=exc.message))
             return
         sink = pipeline.get_by_name("sink")
         sink.connect("new-sample", self._on_sample)
@@ -159,7 +161,7 @@ class Listener:
         self._pipeline = pipeline
         if pipeline.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
             self.stop()
-            self._fail("Couldn't start the microphone")
+            self._fail(_("Couldn't start the microphone"))
             return
         if self.on_ready:
             self.on_ready()
@@ -175,7 +177,7 @@ class Listener:
     def _on_bus_error(self, _bus, message) -> None:
         err, _debug = message.parse_error()
         self.stop()
-        self._fail(f"Microphone error: {err.message}")
+        self._fail(_("Microphone error: {error}").format(error=err.message))
 
     def _fail(self, message: str) -> None:
         if self.on_error:

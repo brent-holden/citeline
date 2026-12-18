@@ -16,14 +16,16 @@ import math
 from gi.repository import GLib
 
 from citeline.countdown import Countdown
+from citeline.i18n import N_, _
 from citeline.voice_follow import VoiceFollow
 
 SPEED, ACTIVATED, VOICE = "speed", "activated", "voice"
 MODES = (SPEED, ACTIVATED, VOICE)
+# Shown translated: _(MODE_LABELS[mode])
 MODE_LABELS = {
-    SPEED: "Fixed speed",
-    ACTIVATED: "While I talk",
-    VOICE: "Follow my words",
+    SPEED: N_("Fixed speed"),
+    ACTIVATED: N_("While I talk"),
+    VOICE: N_("Follow my words"),
 }
 
 COUNTDOWN_INTERVAL_MS = 100
@@ -69,7 +71,7 @@ class VoiceActivity:
             self._meter.start()
         except (ImportError, ValueError) as exc:
             self._meter = None
-            self._on_error(str(exc) or "GStreamer is not installed")
+            self._on_error(str(exc) or _("GStreamer is not installed"))
 
     def stop(self) -> None:
         if self._meter is not None:
@@ -177,10 +179,12 @@ class PromptSession:
 
     def time_text(self) -> str:
         left = self.seconds_left()
-        parts = [f"{format_duration(left)} left"] if left is not None else []
+        # Translators: time left to read the script, e.g. "2:05 left"
+        parts = [_("{time} left").format(time=format_duration(left))] if left is not None else []
         pace = self.pace_wpm() if self.mode != SPEED else None
         if pace is not None:
-            parts.append(f"{int(round(pace))} wpm")
+            # Translators: your speaking pace in words per minute
+            parts.append(_("{wpm} wpm").format(wpm=int(round(pace))))
         return " · ".join(parts)
 
     # --- script / settings -----------------------------------------------------------------
@@ -405,7 +409,7 @@ class PromptSession:
             self._running = False
             self.controller.pause()
         if self.on_voice_status:
-            self.on_voice_status("error", f"Couldn't open the microphone: {message}")
+            self.on_voice_status("error", _("Couldn't open the microphone: {error}").format(error=message))
         self._changed()
 
     def _level(self, level: float) -> None:

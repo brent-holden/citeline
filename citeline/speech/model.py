@@ -22,6 +22,8 @@ from dataclasses import dataclass, field
 
 from gi.repository import GLib
 
+from citeline.i18n import _
+
 RELEASES = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
 
 TRANSDUCER, CTC, KALDI = "transducer", "ctc", "kaldi"
@@ -224,14 +226,14 @@ def _relative(member_name: str) -> str:
 def _safe_target(staging: str, relpath: str) -> str:
     target = os.path.realpath(os.path.join(staging, relpath))
     if not target.startswith(os.path.realpath(staging) + os.sep):
-        raise OSError(f"unsafe path in model archive: {relpath}")
+        raise OSError(_("unsafe path in model archive: {path}").format(path=relpath))
     return target
 
 
 def _finish_install(spec: ModelSpec, staging: str) -> None:
     missing = [f for f in spec.required if not os.path.isfile(os.path.join(staging, f))]
     if missing:
-        raise OSError(f"model archive is missing {', '.join(missing)}")
+        raise OSError(_("model archive is missing {files}").format(files=", ".join(missing)))
     dest = model_path(spec)
     if os.path.isdir(dest):
         shutil.rmtree(dest)

@@ -25,7 +25,8 @@ import zipfile
 import zlib
 import xml.etree.ElementTree as ET
 
-from citeline.script import Script, ScriptError
+from citeline.i18n import N_, _
+from citeline.script import Script, ScriptError, file_error
 
 MAX_TEXT_CHARS = 5 * 1024 * 1024        # extracted script text
 MAX_FILE_BYTES = 200 * 1024 * 1024      # the document file itself
@@ -33,14 +34,15 @@ MAX_MEMBER_BYTES = 64 * 1024 * 1024     # one decompressed XML part
 MAX_TOTAL_BYTES = 256 * 1024 * 1024     # all decompressed parts together
 PDFTOTEXT_TIMEOUT_S = 60
 MAX_SPACES = 64                         # one ODF <text:s text:c="N"/> run of spaces
+TOO_MUCH_TEXT = N_("too much text for a script (over 5 MB)")
 
-# Extension -> human-readable kind (used in error messages and file filters)
+# Extension -> human-readable kind (in error messages, translated there)
 DOCUMENT_TYPES = {
-    ".pptx": "PowerPoint presentation",
-    ".odp": "OpenDocument presentation",
-    ".docx": "Word document",
-    ".odt": "OpenDocument text",
-    ".pdf": "PDF",
+    ".pptx": N_("PowerPoint presentation"),
+    ".odp": N_("OpenDocument presentation"),
+    ".docx": N_("Word document"),
+    ".odt": N_("OpenDocument text"),
+    ".pdf": N_("PDF"),
 }
 
 MIME_TYPES = (
@@ -88,32 +90,41 @@ def load_document(path: str) -> Script:
     }
     reader = readers.get(ext)
     if reader is None:
-        raise ScriptError(f"{name}: can't open {ext or 'files without an extension'} files")
+        if ext:
+            # Translators: {extension} is e.g. ".xyz"
+            reason = _("can't open {extension} files").format(extension=ext)
+        else:
+            reason = _("can't open files without an extension")
+        raise ScriptError(file_error(name, reason))
     try:
         size = os.path.getsize(path)
     except OSError as exc:
-        raise ScriptError(f"{path}: {exc.strerror or exc}") from exc
+        raise ScriptError(file_error(path, exc.strerror or exc)) from exc
+    kind = _(DOCUMENT_TYPES[ext])
     if size > MAX_FILE_BYTES:
-        raise ScriptError(f"{name}: file is too large ({size // (1024 * 1024)} MB)")
+        raise ScriptError(file_error(name, _("file is too large ({size} MB)").format(
+            size=size // (1024 * 1024))))
     try:
         text = reader(path)
     except ScriptError as exc:
-        raise ScriptError(f"{name}: {exc}") from exc
+        raise ScriptError(file_error(name, exc)) from exc
     except (zipfile.BadZipFile, zipfile.LargeZipFile, EOFError, zlib.error, lzma.LZMAError,
             NotImplementedError, RuntimeError) as exc:
         # zlib/lzma: corrupt compressed data; NotImplementedError: unknown
         # compression method; RuntimeError: an encrypted member, or
         # (RecursionError) elements nested thousands deep
-        raise ScriptError(f"{name}: not a valid {DOCUMENT_TYPES[ext]} (damaged file?)") from exc
+        # Translators: {kind} is e.g. "Word document"
+        raise ScriptError(file_error(name, _("not a valid {kind} (damaged file?)").format(kind=kind))) from exc
     except ET.ParseError as exc:
-        raise ScriptError(f"{name}: the {DOCUMENT_TYPES[ext]} is damaged ({exc})") from exc
+        raise ScriptError(file_error(name, _("the {kind} is damaged ({error})").format(
+            kind=kind, error=exc))) from exc
     except OSError as exc:
-        raise ScriptError(f"{path}: {exc.strerror or exc}") from exc
+        raise ScriptError(file_error(path, exc.strerror or exc)) from exc
     text = _tidy(text)
     if len(text) > MAX_TEXT_CHARS:
-        raise ScriptError(f"{name}: too much text for a script (over 5 MB)")
+        raise ScriptError(file_error(name, _(TOO_MUCH_TEXT)))
     if not text.strip():
-        raise ScriptError(f"{name}: no text found in this {DOCUMENT_TYPES[ext]}")
+        raise ScriptError(file_error(name, _("no text found in this {kind}").format(kind=kind)))
     return Script(text=text, name=name)
 
 
@@ -132,7 +143,7 @@ class _TextBudget:
     def add(self, text: str) -> str:
         self.used += len(text)
         if self.used > MAX_TEXT_CHARS:
-            raise ScriptError("too much text for a script (over 5 MB)")
+            raise ScriptError(_(TOO_MUCH_TEXT))
         return text
 
 
@@ -141,7 +152,7 @@ class _TextBudget:
 
 class _NoDoctypeTreeBuilder(ET.TreeBuilder):
     def doctype(self, name, pubid, system):
-        raise ScriptError("the file contains unsupported XML (DOCTYPE)")
+        raise ScriptError(_("the file contains unsupported XML (DOCTYPE)"))
 
 
 class _Package:
@@ -164,18 +175,18 @@ class _Package:
             return None
         info = self.zip.getinfo(member)
         if info.file_size > MAX_MEMBER_BYTES:
-            raise ScriptError("too much text for a script (file contents too large)")
+            raise ScriptError(_("too much text for a script (file contents too large)"))
         # The declared size can lie: read at most the limit + 1 bytes.
         with self.zip.open(info) as f:
             data = f.read(MAX_MEMBER_BYTES + 1)
         if len(data) > MAX_MEMBER_BYTES:
-            raise ScriptError("too much text for a script (file contents too large)")
+            raise ScriptError(_("too much text for a script (file contents too large)"))
         self.total += len(data)
         if self.total > MAX_TOTAL_BYTES:
-            raise ScriptError("too much text for a script (file contents too large)")
+            raise ScriptError(_("too much text for a script (file contents too large)"))
         # Office XML never has a DTD; refusing one rules out entity expansion.
         if b"<!DOCTYPE" in data[:4096] or b"<!ENTITY" in data:
-            raise ScriptError("the file contains unsupported XML (DOCTYPE)")
+            raise ScriptError(_("the file contains unsupported XML (DOCTYPE)"))
         # The byte check misses a DTD in UTF-16 or after a long prologue: the
         # parser itself refuses one as soon as it starts.
         parser = ET.XMLParser(target=_NoDoctypeTreeBuilder())
@@ -207,14 +218,16 @@ def _natural_key(name: str):
 
 def _sections(slides: list[tuple[str, str]], budget: _TextBudget) -> str:
     """Join (notes, slide text) per slide: notes if the deck has any, else slide text."""
-    use_notes = any(notes.strip() for notes, _ in slides)
-    if not use_notes and not any(text.strip() for _, text in slides):
+    use_notes = any(notes.strip() for notes, _text in slides)
+    if not use_notes and not any(text.strip() for _notes, text in slides):
         # e.g. a deck of pictures: markers alone would make an empty script
-        raise ScriptError("no speaker notes or slide text found in this presentation")
+        raise ScriptError(_("no speaker notes or slide text found in this presentation"))
     parts = []
     for number, (notes, slide_text) in enumerate(slides, start=1):
         body = (notes if use_notes else slide_text).strip()
-        parts.append(budget.add(f"[Slide {number}]\n{body}".rstrip()))
+        # Translators: a cue line (in brackets, so voice follow skips it) before each slide's notes
+        marker = _("[Slide {number}]").format(number=number)
+        parts.append(budget.add(f"{marker}\n{body}".rstrip()))
     return "\n\n".join(parts)
 
 
@@ -296,7 +309,7 @@ def _read_pptx(path: str) -> str:
         if "ppt/presentation.xml" not in pkg.names and not any(
             n.startswith("ppt/slides/") for n in pkg.names
         ):
-            raise ScriptError("not a valid PowerPoint presentation")
+            raise ScriptError(_("not a valid PowerPoint presentation"))
         slides = []
         for slide in _pptx_slide_order(pkg):
             root = pkg.xml(slide)
@@ -310,7 +323,7 @@ def _read_pptx(path: str) -> str:
                     break
             slides.append((notes, slide_text))
         if not slides:
-            raise ScriptError("the presentation has no slides")
+            raise ScriptError(_("the presentation has no slides"))
         return _sections(slides, _TextBudget())
 
 
@@ -349,7 +362,7 @@ def _read_docx(path: str) -> str:
     with _Package(path) as pkg:
         root = pkg.xml("word/document.xml")
         if root is None:
-            raise ScriptError("not a valid Word document")
+            raise ScriptError(_("not a valid Word document"))
         body = root.find(f"{_W}body")
         paragraphs: list[str] = []
 
@@ -425,7 +438,7 @@ def _read_odt(path: str) -> str:
         root = pkg.xml("content.xml")
         text = root.find(f"{_OFFICE}body/{_OFFICE}text") if root is not None else None
         if text is None:
-            raise ScriptError("not a valid OpenDocument text")
+            raise ScriptError(_("not a valid OpenDocument text"))
         return _TextBudget().add("\n".join(_odf_paragraphs(text)))
 
 
@@ -435,7 +448,7 @@ def _read_odp(path: str) -> str:
         root = pkg.xml("content.xml")
         pres = root.find(f"{_OFFICE}body/{_OFFICE}presentation") if root is not None else None
         if pres is None:
-            raise ScriptError("not a valid OpenDocument presentation")
+            raise ScriptError(_("not a valid OpenDocument presentation"))
         slides = []
         for page in pres.iter(f"{_DRAW}page"):
             notes_el = page.find(f"{_PRES}notes")
@@ -447,7 +460,7 @@ def _read_odp(path: str) -> str:
             budget.add(slide_text)
             slides.append((notes, slide_text))
         if not slides:
-            raise ScriptError("the presentation has no slides")
+            raise ScriptError(_("the presentation has no slides"))
         return _sections(slides, _TextBudget())
 
 
@@ -480,10 +493,10 @@ def _read_pdf(path: str, backend: str | None = None) -> str:
         return _read_pdf_poppler(path)
     if backend == "pdftotext":
         return _read_pdf_pdftotext(path)
-    raise ScriptError(
+    raise ScriptError(_(
         "opening PDFs needs Poppler: install poppler-glib (or poppler-utils "
         "for the pdftotext command)"
-    )
+    ))
 
 
 def _read_pdf_poppler(path: str) -> str:
@@ -493,7 +506,7 @@ def _read_pdf_poppler(path: str) -> str:
     try:
         doc = Poppler.Document.new_from_file(GLib.filename_to_uri(os.path.abspath(path)), None)
     except GLib.Error as exc:
-        raise ScriptError(f"can't read this PDF ({exc.message})") from exc
+        raise ScriptError(_("can't read this PDF ({error})").format(error=exc.message)) from exc
     budget = _TextBudget()
     pages = []
     for i in range(doc.get_n_pages()):
@@ -509,16 +522,16 @@ def _read_pdf_pdftotext(path: str) -> str:
             stderr=subprocess.DEVNULL,
         )
     except OSError as exc:
-        raise ScriptError(f"can't run pdftotext ({exc.strerror or exc})") from exc
+        raise ScriptError(_("can't run pdftotext ({error})").format(error=exc.strerror or exc)) from exc
     try:
-        data, _ = proc.communicate(timeout=PDFTOTEXT_TIMEOUT_S)
+        data, _stderr = proc.communicate(timeout=PDFTOTEXT_TIMEOUT_S)
     except subprocess.TimeoutExpired as exc:
         proc.kill()
         proc.communicate()
-        raise ScriptError("reading the PDF took too long") from exc
+        raise ScriptError(_("reading the PDF took too long")) from exc
     if proc.returncode != 0:
-        raise ScriptError("can't read this PDF (damaged or password-protected?)")
+        raise ScriptError(_("can't read this PDF (damaged or password-protected?)"))
     if len(data) > MAX_TEXT_CHARS * 4:  # UTF-8: at most 4 bytes per character
-        raise ScriptError("too much text for a script (over 5 MB)")
+        raise ScriptError(_(TOO_MUCH_TEXT))
     text = data.decode("utf-8", errors="replace")
     return "\n\n".join(page for page in text.split("\f"))

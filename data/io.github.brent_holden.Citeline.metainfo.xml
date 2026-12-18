@@ -67,16 +67,20 @@
       <description>
         <p>Teleprompter is now called Citeline. Your settings, scripts and
         downloaded speech models move over the first time it starts.</p>
-      </description>
-    </release>
-    <release version="0.6.0" date="2026-12-18">
-      <description>
-        <p>The phone remote now checks whether your firewall lets phones on your
-        network connect, and if not, shows the command that opens its port to
-        your local network only.</p>
-        <p>The desktop's shortcut dialog no longer appears every time the app
-        starts: set up or change the system-wide shortcuts in Settings. The tray
-        menu has an About box.</p>
+        <ul>
+          <li>The editor has a main menu with Settings, Keyboard Shortcuts and
+          About, and a Keyboard Shortcuts window (Ctrl+?)</li>
+          <li>The phone remote checks whether your firewall lets phones on
+          your network connect, and if not shows the command that opens its
+          port to your local network only</li>
+          <li>The desktop's shortcut dialog no longer appears at every start:
+          set up or change the system-wide shortcuts in Settings</li>
+          <li>An About window, from the tray menu or the main menu</li>
+          <li>Settings uses standard switches</li>
+          <li>The 3-2-1 countdown lasts three seconds even on a busy computer</li>
+          <li>Sharing the Citeline window in a video call at a fractional
+          display scale shows the whole window</li>
+        </ul>
       </description>
     </release>
     <release version="0.5.1" date="2026-12-18">

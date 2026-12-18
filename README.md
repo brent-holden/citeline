@@ -12,7 +12,7 @@ Built with Python, GTK 4 and libadwaita, so it looks at home on GNOME and Fedora
 
 ![The drop-down prompter following the speaker's voice: the words already read are dimmed and the next ones sit on the reading line](data/screenshots/dropdown.png)
 
-> **Formerly Teleprompter.** Up to 0.6 this app was called *Teleprompter*
+> **Formerly Teleprompter.** Up to 0.5 this app was called *Teleprompter*
 > (app ID `io.github.brent_holden.Teleprompter`, command `teleprompter`).
 > RPM, .deb and source installs move their settings, scripts and speech
 > models over by themselves on first start. The Flatpak has a new app ID, so
@@ -121,38 +121,7 @@ Wayland. GTK is phasing out its X11 backend; what happens then (layer shell
 on KDE and wlroots compositors, a GNOME Shell extension, in-window mode) is
 planned in [docs/wayland.md](docs/wayland.md).
 
-### Fedora (COPR, recommended)
-
-```bash
-sudo dnf copr enable brent-holden/citeline
-sudo dnf install citeline
-```
-
-The COPR repository (Fedora 43, 44 and 45) also carries `python3-sherpa-onnx`,
-the official sherpa-onnx wheels repackaged as an RPM, which `citeline`
-pulls in automatically, so voice follow works without pip (x86_64; on other
-architectures the app installs without voice follow). How the repository is
-built and maintained: [docs/copr.md](docs/copr.md).
-
-### Fedora (RPM from the release)
-
-```bash
-sudo dnf install https://github.com/brent-holden/citeline/releases/latest/download/citeline-0.7.0-1.fc45.noarch.rpm
-python3 -m pip install --user sherpa-onnx   # for voice follow (not packaged in Fedora)
-```
-
-### Ubuntu/Debian (.deb)
-
-```bash
-sudo apt install ./citeline_0.7.0-1_all.deb
-python3 -m pip install --user --break-system-packages sherpa-onnx   # for voice follow
-```
-
-The deb depends on `python3`, `python3-gi`, `gir1.2-gtk-4.0`, `gir1.2-adw-1`
-and `libx11-6`, installed automatically; GStreamer (for the microphone) and
-Poppler (for opening PDFs) are recommended.
-
-### Flatpak
+### Flatpak (recommended)
 
 Install from Citeline's Flatpak repository (x86_64; the GNOME runtime
 comes from Flathub, which is added automatically if needed) and get updates
@@ -174,7 +143,12 @@ The repository is signed with the key in
 [`packaging/flatpak/citeline-repo.gpg`](packaging/flatpak/citeline-repo.gpg).
 Each [release](https://github.com/brent-holden/citeline/releases) also
 has a single-file bundle (`flatpak install --user citeline-0.7.0.flatpak`),
-which doesn't update itself.
+which doesn't update itself, and `SHA256SUMS` for every download.
+
+The Flatpak keeps its files under `~/.var/app/io.github.brent_holden.Citeline/`
+(`config/citeline/`, `data/citeline/`, `cache/citeline/`) where this README
+says `~/.config/citeline/`, `~/.local/share/citeline/` and
+`~/.cache/citeline/`.
 
 The Flatpak bundles the speech recogniser (x86_64) and has microphone access
 (`--socket=pulseaudio` — Flatpak has no microphone portal yet) and network
@@ -182,6 +156,25 @@ access (used to download speech models, and by the phone remote when you
 turn it on). It may also ask firewalld, read-only, whether the phone remote's
 port is open (`--system-talk-name=org.fedoraproject.FirewallD1`); it can't
 change the firewall.
+
+### Fedora (RPM from the release)
+
+```bash
+sudo dnf install https://github.com/brent-holden/citeline/releases/latest/download/citeline-0.7.0-1.fc45.noarch.rpm
+python3 -m pip install --user sherpa-onnx   # for voice follow (not packaged in Fedora)
+```
+
+### Ubuntu/Debian (.deb)
+
+```bash
+wget https://github.com/brent-holden/citeline/releases/latest/download/citeline_0.7.0-1_all.deb
+sudo apt install ./citeline_0.7.0-1_all.deb
+python3 -m pip install --user --break-system-packages sherpa-onnx   # for voice follow
+```
+
+The deb depends on `python3`, `python3-gi`, `gir1.2-gtk-4.0`, `gir1.2-adw-1`
+and `libx11-6`, installed automatically; GStreamer (for the microphone) and
+Poppler (for opening PDFs) are recommended.
 
 ### From source
 
@@ -316,9 +309,9 @@ default and says so.
 model were used, whether any sound arrived, and errors — never audio. Run
 with `CITELINE_DEBUG=1` to also log what was recognised.
 
-Requirements: `sherpa-onnx` (bundled in the Flatpak, installed with the app
-from the Fedora COPR; `pip install --user sherpa-onnx` for the release
-RPM/deb/source), GStreamer with `pulsesrc` (PipeWire's
+Requirements: `sherpa-onnx` (bundled in the Flatpak; `pip install --user
+sherpa-onnx` for the RPM, deb and source installs — it isn't packaged in
+Fedora or Ubuntu), GStreamer with `pulsesrc` (PipeWire's
 PulseAudio server provides it on Fedora). If something's missing, the
 prompter says what. Voice follow works in both the drop-down and the
 in-window (fullscreen) prompter.
@@ -500,7 +493,7 @@ Resuming mid-script doesn't repeat the countdown.
 <img src="data/screenshots/settings.png" alt="The Settings dialog: typography, prompter placement and behaviour switches" width="420">
 
 Via *Settings* in the editor's main menu (☰ in the header bar, or Ctrl+,),
-or the tray menu (written to `~/.config/citeline/settings.ini`):
+or the tray menu (saved in `~/.config/citeline/settings.ini`):
 
 - Font family, size (16–200 pt), line spacing (0.8–3.0), text color
 - Prompter: drop down from the top of the screen (default) or in the editor
@@ -525,6 +518,11 @@ or the tray menu (written to `~/.config/citeline/settings.ini`):
 
 | Problem | Fix |
 |---|---|
+| No tray icon on GNOME, and closing the editor quits | Install and enable the AppIndicator extension ([above](#requirements-on-gnome)). |
+| The phone can't open the remote's link (it times out) | The firewall is blocking it: *Settings → Phone remote* shows the command that opens the port to your network ([Firewall](#firewall)). |
+| Voice follow doesn't move | Check the mic meter in the prompter's top-right corner. If it's flat, pick your microphone in *Settings → Voice follow → Microphone* and use **Test**; if it moves but the text doesn't follow, check *Language*. `~/.cache/citeline/voice.log` says which mic and model were used. |
+| The system-wide shortcuts do nothing | Set them up in *Settings → Behavior → System-wide shortcuts → Set Up…*; without the GlobalShortcuts portal, bind the [command-line flags](#keyboard-and-mouse) instead. |
+| Every Flatpak fails to start with `bwrap: Can't find source path /run/user/…/doc/…` | The document portal stopped: `systemctl --user restart xdg-document-portal`. |
 | Sharing the Citeline window (Google Meet, OBS window capture) shows only its top-left part at a fractional scale such as 125% | Citeline works around this GNOME window-cast bug by having GTK draw at a whole-number scale and letting GNOME scale it down. To keep GTK's sharper fractional drawing instead, start it with `CITELINE_FRACTIONAL_SCALING=1`. The drop-down mode runs on XWayland and isn't affected. |
 
 ## Development
@@ -540,8 +538,8 @@ virtual display (Xvfb) inside the container, with a private D-Bus session,
 no network, no access to your session's portals, microphone,
 notifications or `/run/user/<uid>`, and the checkout mounted read-only. It
 runs at low CPU and I/O priority on half the cores, so the computer stays
-usable meanwhile. The image ([`scripts/Containerfile.test`](scripts/Containerfile.test),
-the same Fedora packages as CI) is built on first use and rebuilt when that
+usable meanwhile. The image ([`scripts/Containerfile.test`](scripts/Containerfile.test):
+Fedora 45 with the app's dependencies, sherpa-onnx and Xvfb) is built on first use and rebuilt when that
 file changes. Plain `pytest` refuses to run inside a desktop session (set
 `CITELINE_TESTS_ON_DESKTOP=1` to override).
 
@@ -583,9 +581,9 @@ One script per format in [`packaging/`](packaging/), output in `dist/`:
 | RPM     | `packaging/build-rpm.sh`        | `mock` (clean Fedora chroot; `--local` uses rpmbuild here) |
 | deb     | `packaging/build-deb.sh`        | podman or docker (builds in `ubuntu:26.04`)    |
 | Flatpak | `packaging/build-flatpak.sh`    | `flatpak-builder` (fetches GNOME 51 SDK)       |
-| COPR SRPMs | `packaging/build-copr-srpms.sh` | `rpm-build curl` (citeline + python3-sherpa-onnx, into `dist/srpm/`) |
+| COPR SRPMs | `packaging/build-copr-srpms.sh` | `rpm-build curl` (citeline + python3-sherpa-onnx, into `dist/srpm/`; for a future COPR repository, see [docs/copr.md](docs/copr.md)) |
 
-Each build runs the test suite, and builds from the committed tree
+The RPM and deb builds run the test suite; every build works from the committed tree
 (`git archive HEAD`), so commit first. Add `--install` to the Flatpak script
 to install the bundle for your user.
 
@@ -626,10 +624,16 @@ the Flatpak repository to Pages.
 
 ## Roadmap
 
-Planned on the same foundation (see
-[`docs/superpowers/specs/2026-12-16-linux-citeline-classic-design.md`](docs/superpowers/specs/2026-12-16-linux-citeline-classic-design.md)):
-
+- **Flathub**: the manifest is ready ([docs/flathub-submission.md](docs/flathub-submission.md))
+- **Fedora COPR** with sherpa-onnx packaged, so voice follow needs no pip
+  ([docs/copr.md](docs/copr.md))
+- **Translations** of the interface
+- **Native Wayland drop-down** (layer shell on KDE and wlroots compositors)
+  before GTK drops X11 — see [docs/wayland.md](docs/wayland.md)
 - Multi-page scripts
+
+Design notes from the start of the project are in
+[`docs/superpowers/`](docs/superpowers/).
 
 ## Credits
 

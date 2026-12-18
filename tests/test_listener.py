@@ -18,6 +18,11 @@ from tests.loop import pump_for, pump_until  # noqa: E402
 
 Gst.init(None)
 
+# Packaging containers can have the GStreamer typelib without the plugins (CI has them all).
+_NEEDED = ("audiotestsrc", "audioconvert", "audioresample", "level", "appsink", "capsfilter")
+if any(Gst.ElementFactory.find(name) is None for name in _NEEDED):
+    pytest.skip("GStreamer base/good plugins not installed", allow_module_level=True)
+
 TONE = "audiotestsrc wave=sine volume=0.8 is-live=true"
 SILENCE = "audiotestsrc wave=silence is-live=true"
 

@@ -163,28 +163,27 @@ class SettingsDialog(Adw.PreferencesDialog):
         offset_row.set_subtitle("Or drag the handle on the drop-down's controls")
         display.add(offset_row)
 
-        self.show_time_switch = Gtk.Switch()
+        self.show_time_switch = Adw.SwitchRow(title="Show time left and pace")
         self.show_time_switch.set_active(store.get("show_time"))
         self.show_time_switch.connect("notify::active", lambda *_: self._changed("show_time"))
-        display.add(self._row("Show time left and pace", self.show_time_switch))
+        display.add(self.show_time_switch)
 
         # --- Behavior ---------------------------------------------------------
         behavior = Adw.PreferencesGroup(title="Behavior")
         page.add(behavior)
 
-        self.countdown_switch = Gtk.Switch()
+        self.countdown_switch = Adw.SwitchRow(title="3-second countdown before scrolling")
         self.countdown_switch.set_active(store.get("countdown_enabled"))
         self.countdown_switch.connect(
             "notify::active", lambda *_: self._changed("countdown_enabled")
         )
-        behavior.add(self._row("3-second countdown before scrolling", self.countdown_switch))
+        behavior.add(self.countdown_switch)
 
-        self.start_at_login_switch = Gtk.Switch()
+        self.start_at_login_switch = Adw.SwitchRow(title="Start at login")
         self.start_at_login_switch.set_active(store.get("start_at_login"))
         self.start_at_login_switch.connect("notify::active", lambda *_: self._changed("start_at_login"))
-        login_row = self._row("Start at login", self.start_at_login_switch)
-        login_row.set_subtitle("In the system tray, ready to drop down")
-        behavior.add(login_row)
+        self.start_at_login_switch.set_subtitle("In the system tray, ready to drop down")
+        behavior.add(self.start_at_login_switch)
 
         self.default_wpm_spin = Gtk.SpinButton.new_with_range(20, 400, 1)
         self.default_wpm_spin.set_value(store.get("default_wpm"))
@@ -203,13 +202,16 @@ class SettingsDialog(Adw.PreferencesDialog):
         mode_row.set_subtitle("Fixed speed · only while you talk · follow the words you say")
         behavior.add(mode_row)
 
-        self.global_shortcuts_switch = Gtk.Switch()
+        self.global_shortcuts_switch = Adw.SwitchRow(title="System-wide shortcuts")
         self.global_shortcuts_switch.set_active(store.get("global_shortcuts"))
         self.global_shortcuts_switch.connect(
             "notify::active", lambda *_: self._changed("global_shortcuts"))
+        self.global_shortcuts_switch.set_subtitle("Control the prompter while another app has focus")
+        behavior.add(self.global_shortcuts_switch)
+        # Its own row under the switch: which keys, and Set Up… / Change…
         self.shortcuts_button = Gtk.Button(label="Set Up…", valign=Gtk.Align.CENTER)
         self.shortcuts_button.connect("clicked", lambda *_: self._on_shortcuts_button())
-        self.shortcuts_row = self._row("System-wide shortcuts", self.global_shortcuts_switch)
+        self.shortcuts_row = Adw.ActionRow(title="Keys")
         self.shortcuts_row.add_suffix(self.shortcuts_button)
         behavior.add(self.shortcuts_row)
         if self._shortcuts is not None:
@@ -227,10 +229,10 @@ class SettingsDialog(Adw.PreferencesDialog):
         )
         page.add(voice)
 
-        self.voice_switch = Gtk.Switch()
+        self.voice_switch = Adw.SwitchRow(title="Follow my words")
         self.voice_switch.set_active(store.get("scroll_mode") == "voice")
         self.voice_switch.connect("notify::active", lambda *_: self._on_voice_switch())
-        voice.add(self._row("Follow my words", self.voice_switch))
+        voice.add(self.voice_switch)
 
         # Language (searchable), then the models that speak it.
         from teleprompter.speech.model import SUPPORTED_LANGUAGES, LANGUAGES, language_name
@@ -306,10 +308,10 @@ class SettingsDialog(Adw.PreferencesDialog):
         page.add(remote)
         self.remote_group = remote
 
-        self.remote_switch = Gtk.Switch()
+        self.remote_switch = Adw.SwitchRow(title="Allow phone remote")
         self.remote_switch.set_active(self.store.get("remote_enabled"))
         self.remote_switch.connect("notify::active", lambda *_: self._on_remote_switch())
-        self.remote_switch_row = self._row("Allow phone remote", self.remote_switch)
+        self.remote_switch_row = self.remote_switch
         remote.add(self.remote_switch_row)
 
         self.remote_qr = Gtk.DrawingArea(halign=Gtk.Align.CENTER)
@@ -362,7 +364,7 @@ class SettingsDialog(Adw.PreferencesDialog):
             state, bound = self._shortcuts.shortcuts_state()
         defaults = " · ".join(f"{s.label} {SHORTCUT_NAMES[s.id]}" for s in SHORTCUTS)
         subtitles = {
-            "off": f"Off. Work while another app has focus: {defaults}",
+            "off": f"Off ({defaults})",
             STARTING: "Checking…",
             READY: " · ".join(f"{bound[s.id] or s.label} {SHORTCUT_NAMES[s.id]}"
                               for s in SHORTCUTS if s.id in bound),
@@ -775,6 +777,7 @@ class SettingsDialog(Adw.PreferencesDialog):
     @staticmethod
     def _row(title: str, suffix_widget) -> Adw.ActionRow:
         row = Adw.ActionRow(title=title)
+        suffix_widget.set_valign(Gtk.Align.CENTER)  # else it stretches to the row's height
         row.add_suffix(suffix_widget)
         row.set_activatable_widget(suffix_widget)
         return row

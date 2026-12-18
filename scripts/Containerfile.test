@@ -1,0 +1,15 @@
+# The image scripts/test.sh runs the test suite in: Fedora with the same
+# packages as CI (.github/workflows/ci.yml), so tests never run on the desktop.
+FROM registry.fedoraproject.org/fedora:45
+RUN dnf install -y --setopt=install_weak_deps=False \
+        python3-gobject gobject-introspection gtk4 libadwaita python3-pytest \
+        xorg-x11-server-Xvfb xorg-x11-xauth google-noto-sans-fonts \
+        mesa-libGLES mesa-libEGL mesa-dri-drivers dbus-daemon dbus-tools \
+        desktop-file-utils libappstream-glib \
+        python3-pip gstreamer1 gstreamer1-plugins-base gstreamer1-plugins-good bzip2 \
+        poppler-glib poppler-utils python3-cairo pango \
+    && dnf clean all \
+    && dbus-uuidgen > /etc/machine-id \
+    && python3 -m pip install --no-cache-dir sherpa-onnx
+ENV GTK_A11Y=none PYTHONDONTWRITEBYTECODE=1 NO_AT_BRIDGE=1
+WORKDIR /src

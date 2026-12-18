@@ -325,9 +325,9 @@ def test_global_shortcuts_switch_saves_and_lists_the_keys(tmp_path):
     assert store.get("global_shortcuts") is False
     from gi.repository import Adw
 
-    row = d.global_shortcuts_switch.get_ancestor(Adw.ActionRow)
-    assert "Ctrl+Alt+Space" in row.get_subtitle()
-    assert "Ctrl+Alt+P" in row.get_subtitle()
+    assert isinstance(d.global_shortcuts_switch, Adw.SwitchRow)  # a normal pill switch
+    assert "Ctrl+Alt+Space" in d.shortcuts_row.get_subtitle()
+    assert "Ctrl+Alt+P" in d.shortcuts_row.get_subtitle()
 
 
 # --- audit: prompter and behaviour settings (not voice) --------------------------------------------
@@ -641,7 +641,7 @@ def test_switching_shortcuts_off_hides_the_button(tmp_path):
     d, store = shortcuts_dialog(tmp_path, app)
     d.global_shortcuts_switch.set_active(False)
     assert store.get("global_shortcuts") is False
-    assert d.shortcuts_row.get_subtitle().startswith("Off.")
+    assert d.shortcuts_row.get_subtitle().startswith("Off (")
     assert not d.shortcuts_button.get_visible()
 
 
@@ -651,3 +651,15 @@ def test_closing_the_dialog_stops_listening(tmp_path):
     assert app.listeners == [d._refresh_shortcuts]
     d.emit("closed")
     assert app.listeners == []
+
+
+def test_switches_are_switch_rows_and_controls_are_centred(tmp_path):
+    """On/off settings use Adw.SwitchRow (the standard pill switch); other row
+    controls are vertically centred instead of stretched to the row's height."""
+    from gi.repository import Adw
+    d, _ = make_dialog(tmp_path)
+    for switch in (d.show_time_switch, d.countdown_switch, d.start_at_login_switch,
+                   d.global_shortcuts_switch, d.voice_switch, d.remote_switch):
+        assert isinstance(switch, Adw.SwitchRow), switch.get_title()
+    for widget in (d.font_size_spin, d.default_wpm_spin, d.remote_port_spin):
+        assert widget.get_valign() == Gtk.Align.CENTER

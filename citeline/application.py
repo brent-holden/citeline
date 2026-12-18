@@ -383,10 +383,12 @@ class Application(Adw.Application):
     # Swappable for tests: parent widget or None -> the dialog
     about_presenter = None
 
-    def show_about(self):
-        """The About dialog, over the editor when it's open, else on its own."""
+    def show_about(self, parent=None):
+        """The About dialog over parent; by default over the editor when it's open,
+        else on its own."""
         from citeline.about import show_about
-        parent = self.editor if self.editor is not None and self.editor.get_visible() else None
+        if parent is None and self.editor is not None and self.editor.get_visible():
+            parent = self.editor
         present = self.about_presenter or show_about
         self.about = present(parent)
         return self.about

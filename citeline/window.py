@@ -19,11 +19,18 @@ from citeline.scroll_controller import MAX_WPM, MIN_WPM, ScrollController  # noq
 from citeline.settings import SettingsStore  # noqa: E402
 from citeline.session import PromptSession  # noqa: E402
 from citeline.settings_dialog import SettingsDialog  # noqa: E402
+from citeline.shortcuts_dialog import (  # noqa: E402
+    SETTINGS_ACCEL,
+    SHORTCUTS_ACCEL,
+    build_shortcuts_dialog,
+)
 
 WPM_STEP = 10
 CONTROLS_HIDE_DELAY_S = 3.0
 DRAFT_SAVE_DELAY_MS = 1000
 TIME_REFRESH_MS = 500
+# The primary menu's keyboard accelerators (shown in the menu, too).
+WINDOW_ACCELS = {"win.settings": [SETTINGS_ACCEL], "win.shortcuts": [SHORTCUTS_ACCEL]}
 
 
 def script_file_filters() -> Gio.ListStore:
@@ -67,6 +74,8 @@ class MainWindow(Adw.ApplicationWindow):
         self.flip_h_button: Gtk.ToggleButton | None = None
         self.flip_v_button: Gtk.ToggleButton | None = None
         self.sections_button: SectionsButton | None = None
+        self.shortcuts_dialog: Adw.ShortcutsDialog | None = None
+        self._local_accels: Gtk.ShortcutController | None = None
 
         self.set_default_size(1000, 700)
         self.set_title("Citeline")
@@ -86,6 +95,7 @@ class MainWindow(Adw.ApplicationWindow):
 
         self._build_header()
         self._build_shortcuts()
+        self._add_actions()
 
         if script is not None:
             self.set_script(script)
@@ -116,10 +126,17 @@ class MainWindow(Adw.ApplicationWindow):
         self.header_title = Adw.WindowTitle(title="Citeline", subtitle="")
         bar.set_title_widget(self.header_title)
 
-        self.settings_button = Gtk.Button(icon_name="emblem-system-symbolic")
-        self.settings_button.set_tooltip_text("Settings")
-        self.settings_button.connect("clicked", lambda *_: self._on_settings_clicked())
-        bar.pack_end(self.settings_button)
+        # The primary menu (GNOME HIG): Settings, Keyboard Shortcuts, About.
+        self.main_menu = Gio.Menu()
+        section = Gio.Menu()
+        section.append("_Settings", "win.settings")
+        section.append("_Keyboard Shortcuts", "win.shortcuts")
+        section.append("_About Citeline", "win.about")
+        self.main_menu.append_section(None, section)
+        self.menu_button = Gtk.MenuButton(icon_name="open-menu-symbolic",
+                                          menu_model=self.main_menu, primary=True)
+        self.menu_button.set_tooltip_text("Main Menu")
+        bar.pack_end(self.menu_button)
 
         self.fullscreen_button = Gtk.Button(icon_name="view-fullscreen-symbolic")
         self.fullscreen_button.set_tooltip_text("Toggle fullscreen (F)")
@@ -154,6 +171,35 @@ class MainWindow(Adw.ApplicationWindow):
             modifiers=Gdk.ModifierType.CONTROL_MASK)
 
         self.add_controller(controller)
+
+    def _add_actions(self) -> None:
+        """win.settings, win.shortcuts and win.about: the primary menu's items."""
+        for name, handler in (("settings", self.open_settings),
+                              ("shortcuts", self.show_shortcuts),
+                              ("about", self.show_about)):
+            action = Gio.SimpleAction.new(name, None)
+            action.connect("activate", lambda _a, _p, fn=handler: fn())
+            self.add_action(action)
+        self._install_accels()
+        self.connect("notify::application", lambda *_: self._install_accels())
+
+    def _install_accels(self) -> None:
+        """Ctrl+comma and Ctrl+? : the application's accels, or this window's own without one."""
+        app = self.get_application()
+        if app is not None:
+            if self._local_accels is not None:  # an application arrived: it takes over
+                self.remove_controller(self._local_accels)
+                self._local_accels = None
+            for action, accels in WINDOW_ACCELS.items():
+                app.set_accels_for_action(action, accels)
+        elif self._local_accels is None:
+            self._local_accels = Gtk.ShortcutController()
+            for action, accels in WINDOW_ACCELS.items():
+                for accel in accels:
+                    self._local_accels.add_shortcut(Gtk.Shortcut(
+                        trigger=Gtk.ShortcutTrigger.parse_string(accel),
+                        action=Gtk.NamedAction.new(action)))
+            self.add_controller(self._local_accels)
 
     # --- editor (empty state) ----------------------------------------------------
 
@@ -740,9 +786,6 @@ class MainWindow(Adw.ApplicationWindow):
 
     # --- settings --------------------------------------------------------------------------
 
-    def _on_settings_clicked(self) -> None:
-        self.open_settings()
-
     def open_settings(self) -> None:
         app = self.get_application()
         dialog = SettingsDialog(self.settings, on_change=self._on_setting_changed,
@@ -773,6 +816,22 @@ class MainWindow(Adw.ApplicationWindow):
         if key in ("microphone", "voice_language", "voice_model", "scroll_mode"):
             self.session.apply_settings()
         self._sync()
+
+    # --- shortcuts and about ----------------------------------------------------------------
+
+    def show_shortcuts(self) -> Adw.ShortcutsDialog:
+        """The Keyboard Shortcuts dialog (Ctrl+?), over this window."""
+        self.shortcuts_dialog = build_shortcuts_dialog()
+        self.shortcuts_dialog.present(self)
+        return self.shortcuts_dialog
+
+    def show_about(self):
+        """The About dialog over this window (through the application when there is one)."""
+        app = self.get_application()
+        if app is not None and hasattr(app, "show_about"):
+            return app.show_about(self)
+        from citeline.about import show_about
+        return show_about(self)
 
     # --- open file ------------------------------------------------------------------------
 

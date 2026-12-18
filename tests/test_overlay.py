@@ -62,3 +62,18 @@ def test_slide_zero_duration_jumps():
 ])
 def test_want_x11_backend(env, expected):
     assert want_x11_backend(env) is expected
+
+
+def test_offset_moves_sideways():
+    centred = drop_position(0, 1920, 32, 2, 720, 220)
+    right = drop_position(0, 1920, 32, 2, 720, 220, offset=300)
+    left = drop_position(0, 1920, 32, 2, 720, 220, offset=-300)
+    assert right.x == centred.x + 600 and left.x == centred.x - 600
+    assert right.shown_y == centred.shown_y
+
+
+def test_offset_never_pushes_the_panel_off_the_monitor():
+    far_right = drop_position(1920, 2560, 0, 1, 720, 220, offset=99999)
+    far_left = drop_position(1920, 2560, 0, 1, 720, 220, offset=-99999)
+    assert far_right.x == 1920 + 2560 - 720
+    assert far_left.x == 1920

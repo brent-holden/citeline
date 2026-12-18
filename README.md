@@ -16,15 +16,23 @@ Built with Python, GTK 4 and libadwaita, so it looks at home on GNOME and Fedora
   it to change speed, right-click for Show/Hide, Play/Pause, Edit Script, Open
   Script, Settings and Quit. Closing the editor keeps it running in the tray.
 - **Drop-down prompter**: a dark panel with rounded corners slides down from
-  the top centre of the screen you're using (the monitor under the mouse) and
-  stays above other windows. Hover to reveal its controls; Esc slides it away
-  (and pauses).
+  the top centre of the screen you're using (the monitor under the mouse, or
+  one you choose) and stays above other windows. Drag the ⠿ handle in its
+  controls to slide it sideways under your webcam (double-click to
+  re-centre). Hover to reveal its controls; Esc slides it away (and pauses).
+- **Three ways to scroll**, picked under the editor (*Scrolling*):
+  **Fixed speed**; **While I talk** — that speed, but only while the mic
+  hears you, pausing when you stop (no speech model needed); and **Follow my
+  words** (voice follow, below).
+- **Time left and pace** in the prompter's top-left corner: at a fixed speed
+  the time to the end; in the mic modes, your measured words per minute over
+  the last 30 s and the time left at that pace.
 - **Adjustable speed**: a Speed slider next to Start in the editor, plus
   keyboard shortcuts, drop-down buttons and tray scroll — all in words per
   minute (20–400), tweakable mid-read. They stay in sync, and the slider's
   value is remembered as your default speed for next time.
-- **Voice follow** in 35 languages: turn on the mic button in the drop-down
-  and it listens instead of scrolling at a fixed speed. Words you've said turn
+- **Voice follow** in 35 languages, in the drop-down and the in-window
+  prompter: it listens instead of scrolling at a fixed speed. Words you've said turn
   amber, the word you just said is underlined, and the text scrolls to keep
   your current line at the reading line. Ad-libs pause it; skipping ahead
   (even a whole paragraph) is picked up; clicking a line re-starts following
@@ -38,7 +46,9 @@ Built with Python, GTK 4 and libadwaita, so it looks at home on GNOME and Fedora
 - **Typography** — font family, size, line spacing, text color — on an
   always-dark background regardless of desktop theme, persisted between runs
   along with speed and flip settings
-- Paste a script into the editor, or open `.txt` / `.md` files
+- Paste a script into the editor, or open `.txt` / `.md` files. The editor
+  **autosaves** (`~/.local/share/teleprompter/draft.txt`) and brings your
+  text back next time; the 🕘 button lists **recently opened scripts**
 
 ## Install
 
@@ -106,13 +116,13 @@ teleprompter                     # opens the editor to paste a script
 
 ## Voice follow
 
-1. In the editor, turn on **🎤 Follow my voice** (next to Start).
+1. In the editor, choose **🎤 Follow my words** under *Scrolling*.
 2. Press **Start** and read aloud.
 
-That's it. The drop-down listens instead of scrolling at a fixed speed, and a
+That's it. The prompter listens instead of scrolling at a fixed speed, and a
 small **mic meter** in its top-right corner shows it can hear you. The first
 time, it downloads the speech model for your language (progress shows in the
-drop-down). Pick another language in *Settings → Voice follow → Language*
+prompter). Pick another language in *Settings → Voice follow → Language*
 (English by default).
 
 **Microphone**: voice follow listens on your **system default input** —
@@ -121,8 +131,8 @@ in *Settings → Voice follow → Microphone*. If the mic hears nothing for a
 few seconds, the drop-down says so; if it hears you but the words don't
 match the script, it suggests checking the language.
 
-You can also toggle voice follow with the 🎤 button in the drop-down's
-controls or **V**, and pause/resume listening with **Space**. Models you no
+You can also toggle voice follow with the 🎤 button in the prompter's
+controls or **V** (turning it off returns to the mode you used before), and pause/resume listening with **Space**. Models you no
 longer need can be removed in Settings (🗑).
 
 ### Languages and models
@@ -154,7 +164,10 @@ never bundled, so each keeps its own licence.
 ### How it works
 
 Microphone audio is captured with GStreamer, recognised by sherpa-onnx (the
-English model runs about 0.3 s behind your voice),
+English model runs about 0.3 s behind your voice) — which is told the
+script's rare words (names, jargon: anything the model splits into several
+pieces, up to 100) as **hotwords**, so it hears "Prynne" rather than a near
+miss (all models except the large multilingual one),
 and matched against the script with fuzzy word alignment adapted from
 Textream — tolerant of misrecognitions and ad-libs, forward-only, and able
 to re-find your place if you skip ahead. Nothing is sent anywhere.
@@ -173,15 +186,15 @@ with `TELEPROMPTER_DEBUG=1` to also log what was recognised.
 Requirements: `sherpa-onnx` (bundled in the Flatpak; `pip install --user
 sherpa-onnx` for RPM/deb/source), GStreamer with `pulsesrc` (PipeWire's
 PulseAudio server provides it on Fedora). If something's missing, the
-drop-down says what. Voice follow works in the drop-down prompter; the
-in-window prompter scrolls by speed only.
+prompter says what. Voice follow works in both the drop-down and the
+in-window (fullscreen) prompter.
 
 ## Keyboard and mouse
 
 | Input                  | Drop-down prompter            | In-window prompter            |
 |------------------------|-------------------------------|-------------------------------|
 | Space                  | Play / pause (with voice follow: start / stop listening) | Play / pause |
-| V                      | Voice follow on / off         | —                             |
+| V                      | Voice follow on / off         | Voice follow on / off         |
 | Up / Down              | Speed ±10 wpm (20–400)        | Speed ±10 wpm (20–400)        |
 | Esc                    | Slide away (pauses)           | Leave fullscreen              |
 | F                      | —                             | Toggle fullscreen             |
@@ -190,8 +203,8 @@ in-window prompter scrolls by speed only.
 | Tray: left-click       | Show / hide                   | —                             |
 | Tray: scroll           | Speed ±10 wpm                 | —                             |
 
-The drop-down's controls (back to start, slower, play/pause, faster, voice
-follow, hide)
+The drop-down's controls (move handle, back to start, slower, play/pause,
+faster, voice follow, hide)
 appear when the pointer is over it. The in-window control bar hides itself 3
 seconds after scrolling starts and comes back when you move the mouse or pause.
 Resuming mid-script doesn't repeat the countdown.
@@ -203,10 +216,14 @@ Via the gear button in the header bar (written to
 
 - Font family, size (16–200 pt), line spacing (0.8–3.0), text color
 - Prompter: drop down from the top of the screen (default) or in the editor
-  window; drop-down width, height and font size
+  window; drop-down width, height and font size; which monitor it drops on
+  (default: the one under the pointer) and its sideways offset; time left
+  and pace on/off
 - 3-second countdown on/off
 - Default speed in words per minute (same value as the editor's Speed slider)
-- Voice follow: on/off, language (35, searchable), speech model (recommended
+- Scrolling: fixed speed, while I talk, or follow my words (same as the
+  editor's choice)
+- Voice follow: on/off (a shortcut for *Follow my words*), language (35, searchable), speech model (recommended
   or an alternative; status, download, remove), microphone (system default
   or a specific input, with a live level test),
   spoken-word highlight colour
@@ -219,7 +236,7 @@ python3 -m pytest -v
 ```
 
 The core logic (`Script`, `ScrollController`, `Countdown`, `SettingsStore`,
-drop-down placement maths, the speech-to-script matcher and model installer)
+`PromptSession` — modes, countdown, time left and pace — drop-down placement, the speech-to-script matcher and model installer)
 is fully unit-tested headless; real speech recognition is tested on the
 model's recorded sample clips (needs `sherpa-onnx` and the model under
 `~/.cache/teleprompter/test-models/` or `$TELEPROMPTER_TEST_MODELS`, else

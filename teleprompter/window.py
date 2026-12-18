@@ -1,7 +1,5 @@
 """MainWindow: editor, prompter view, control bar, and shortcuts."""
 
-import math
-
 import gi
 
 gi.require_version("Gtk", "4.0")
@@ -9,16 +7,21 @@ gi.require_version("Adw", "1")
 
 from gi.repository import Adw, Gdk, GLib, Gtk  # noqa: E402
 
-from teleprompter.countdown import Countdown  # noqa: E402
+from teleprompter import library  # noqa: E402
+from teleprompter import session as modes  # noqa: E402
+from teleprompter import voice_follow  # noqa: E402
+from teleprompter.dropdown import rgba, voice_text  # noqa: E402
 from teleprompter.prompt_view import PromptView  # noqa: E402
 from teleprompter.script import Script, ScriptError  # noqa: E402
 from teleprompter.scroll_controller import MAX_WPM, MIN_WPM, ScrollController  # noqa: E402
 from teleprompter.settings import SettingsStore  # noqa: E402
+from teleprompter.session import PromptSession  # noqa: E402
 from teleprompter.settings_dialog import SettingsDialog  # noqa: E402
 
 WPM_STEP = 10
-COUNTDOWN_INTERVAL_MS = 100
 CONTROLS_HIDE_DELAY_S = 3.0
+DRAFT_SAVE_DELAY_MS = 1000
+TIME_REFRESH_MS = 500
 
 
 class MainWindow(Adw.ApplicationWindow):
@@ -37,9 +40,11 @@ class MainWindow(Adw.ApplicationWindow):
         self.prompt_view: PromptView | None = None
         self._overlay: Gtk.Overlay | None = None
         self._last_frame_us: int | None = None
-        self._countdown: Countdown | None = None
-        self._countdown_source: int | None = None
+        self.session: PromptSession | None = None
         self.countdown_active: bool = False
+        self._time_source: int | None = None
+        self._draft_source: int | None = None
+        self._draft_restored = False
         self._hide_source: int | None = None
         self.control_revealer: Gtk.Revealer | None = None
         self.flip_h_button: Gtk.ToggleButton | None = None
@@ -52,6 +57,7 @@ class MainWindow(Adw.ApplicationWindow):
         css.load_from_string(
             ".teleprompter-countdown { font-size: 96pt; font-weight: bold; "
             "color: white; text-shadow: 0 0 24px rgba(0,0,0,0.8); }"
+            ".teleprompter-status { border-radius: 10px; padding: 4px 10px; }"
         )
         Gtk.StyleContext.add_provider_for_display(
             Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
@@ -77,6 +83,17 @@ class MainWindow(Adw.ApplicationWindow):
         open_button.set_tooltip_text("Open a script file")
         open_button.connect("clicked", self._on_open_clicked)
         bar.pack_start(open_button)
+
+        self.recent_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        self.recent_list.add_css_class("navigation-sidebar")
+        self.recent_list.connect("row-activated", self._on_recent_activated)
+        recent_popover = Gtk.Popover(child=self.recent_list)
+        recent_popover.connect("show", lambda *_: self.refresh_recent())
+        self.recent_button = Gtk.MenuButton(icon_name="document-open-recent-symbolic",
+                                            popover=recent_popover)
+        self.recent_button.set_tooltip_text("Open a recent script")
+        bar.pack_start(self.recent_button)
+        self.refresh_recent()
 
         self.header_title = Adw.WindowTitle(title="Teleprompter", subtitle="")
         bar.set_title_widget(self.header_title)
@@ -112,6 +129,7 @@ class MainWindow(Adw.ApplicationWindow):
         add("Down", lambda *_: self._on_speed_step(-WPM_STEP))
         add("f", lambda *_: self.toggle_fullscreen())
         add("Escape", lambda *_: self._on_escape())
+        add("v", lambda *_: self._on_v())
         add("Return", lambda *_: self._on_start_from_editor(),
             modifiers=Gdk.ModifierType.CONTROL_MASK)
 
@@ -134,6 +152,14 @@ class MainWindow(Adw.ApplicationWindow):
         box.append(label)
 
         self.editor_buffer = Gtk.TextBuffer()
+        if not self._draft_restored:
+            # Pick up where you left off (the editor autosaves).
+            self._draft_restored = True
+            self.editor_buffer.set_text(library.load_draft())
+        elif getattr(self, "_editor_text", ""):
+            self.editor_buffer.set_text(self._editor_text)
+        self._editor_text = self.editor_text()
+        self.editor_buffer.connect("changed", lambda *_: self._schedule_draft_save())
         scrolled = Gtk.ScrolledWindow(hexpand=True, vexpand=True)
         self.editor_view = Gtk.TextView(buffer=self.editor_buffer)
         self.editor_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
@@ -159,15 +185,28 @@ class MainWindow(Adw.ApplicationWindow):
         self.start_button.add_css_class("suggested-action")
         self.start_button.connect("clicked", lambda *_: self._on_start_from_editor())
 
-        # One click to switch from fixed speed to following your voice.
-        self.voice_toggle = Gtk.ToggleButton()
-        voice_content = Adw.ButtonContent(icon_name="audio-input-microphone-symbolic",
-                                          label="Follow my voice")
-        self.voice_toggle.set_child(voice_content)
-        self.voice_toggle.set_tooltip_text(
-            "Scroll by listening to you instead of at a fixed speed")
-        self.voice_toggle.set_active(self.settings.get("voice_follow"))
-        self.voice_toggle.connect("toggled", self._on_voice_toggled)
+        # How it scrolls: fixed speed, only while you talk, or following your words.
+        self.mode_buttons = {}
+        mode_box = Gtk.Box(css_classes=["linked"])
+        icons = {modes.SPEED: "media-playback-start-symbolic",
+                 modes.ACTIVATED: "microphone-sensitivity-medium-symbolic",
+                 modes.VOICE: "audio-input-microphone-symbolic"}
+        tips = {modes.SPEED: "Scroll at the speed set here",
+                modes.ACTIVATED: "Scroll at this speed, but only while you're talking",
+                modes.VOICE: "Follow the words you say and highlight them"}
+        group = None
+        for mode in modes.MODES:
+            button = Gtk.ToggleButton(tooltip_text=tips[mode])
+            button.set_child(Adw.ButtonContent(icon_name=icons[mode], label=modes.MODE_LABELS[mode]))
+            if group is not None:
+                button.set_group(group)
+            group = group or button
+            button.set_active(self.settings.get("scroll_mode") == mode)
+            button.connect("toggled", self._on_mode_toggled, mode)
+            mode_box.append(button)
+            self.mode_buttons[mode] = button
+        if not any(b.get_active() for b in self.mode_buttons.values()):
+            self.mode_buttons[modes.SPEED].set_active(True)
         self._sync_speed_sensitivity()
 
         bottom = Gtk.Box(spacing=12)
@@ -176,8 +215,13 @@ class MainWindow(Adw.ApplicationWindow):
         bottom.append(speed_caption)
         bottom.append(self.editor_speed_scale)
         bottom.append(self.editor_speed_label)
-        bottom.append(self.voice_toggle)
         bottom.append(self.start_button)
+        mode_row = Gtk.Box(spacing=12)
+        mode_caption = Gtk.Label(label="Scrolling")
+        mode_caption.add_css_class("dim-label")
+        mode_row.append(mode_caption)
+        mode_row.append(mode_box)
+        box.append(mode_row)
         box.append(bottom)
 
         self.editor_box = box
@@ -196,24 +240,30 @@ class MainWindow(Adw.ApplicationWindow):
         if app is not None and hasattr(app, "set_speed"):
             app.set_speed(wpm)
 
-    def _on_voice_toggled(self, button) -> None:
-        enabled = button.get_active()
+    def _on_mode_toggled(self, button, mode: str) -> None:
+        if not button.get_active():
+            return  # the newly active button reports
         self._sync_speed_sensitivity()
-        if self.settings.get("voice_follow") != enabled:
-            self.settings.set("voice_follow", enabled)
+        if self.settings.get("scroll_mode") != mode:
+            self.settings.set("scroll_mode", mode)
             self.settings.save()
+            if self.session is not None:
+                self.session.set_mode(mode, save=False)
             app = self.get_application()
             if app is not None and hasattr(app, "settings_changed"):
-                app.settings_changed("voice_follow")
+                app.settings_changed("scroll_mode")
 
-    def sync_voice(self, enabled: bool) -> None:
-        """Voice follow was switched elsewhere (drop-down mic button, Settings)."""
-        if getattr(self, "voice_toggle", None) is not None and self.voice_toggle.get_active() != enabled:
-            self.voice_toggle.set_active(enabled)
+    def sync_mode(self, mode: str) -> None:
+        """The scroll mode was switched elsewhere (drop-down mic button, Settings)."""
+        if self.session is not None:
+            self.session.set_mode(mode, save=False)
+        buttons = getattr(self, "mode_buttons", None)
+        if buttons and mode in buttons and not buttons[mode].get_active():
+            buttons[mode].set_active(True)
 
     def _sync_speed_sensitivity(self) -> None:
-        # The speed only matters when not following your voice.
-        voice = self.voice_toggle.get_active()
+        # The speed only matters when not following your words.
+        voice = self.mode_buttons[modes.VOICE].get_active()
         self.editor_speed_scale.set_sensitive(not voice)
         self.editor_speed_label.set_sensitive(not voice)
 
@@ -221,6 +271,64 @@ class MainWindow(Adw.ApplicationWindow):
         """Move the editor slider to match a speed changed elsewhere."""
         if getattr(self, "editor_speed", None) is not None and round(self.editor_speed.get_value()) != round(wpm):
             self.editor_speed.set_value(wpm)
+
+    def editor_text(self) -> str:
+        buf = self.editor_buffer
+        return buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False)
+
+    def _schedule_draft_save(self) -> None:
+        self._editor_text = self.editor_text()
+        if self._draft_source is not None:
+            GLib.source_remove(self._draft_source)
+        self._draft_source = GLib.timeout_add(DRAFT_SAVE_DELAY_MS, self.save_draft_now)
+
+    def save_draft_now(self) -> bool:
+        if self._draft_source is not None:
+            GLib.source_remove(self._draft_source)
+            self._draft_source = None
+        if hasattr(self, "_editor_text"):  # the editor was shown
+            library.save_draft(self._editor_text)
+        return GLib.SOURCE_REMOVE
+
+    # --- recent scripts -----------------------------------------------------------------
+
+    def refresh_recent(self) -> None:
+        self.recent_list.remove_all()
+        paths = library.recent_files()
+        home = GLib.get_home_dir()
+        for path in paths:
+            folder = GLib.path_get_dirname(path)
+            if folder.startswith(home):
+                folder = "~" + folder[len(home):]
+            row = Adw.ActionRow(title=GLib.markup_escape_text(GLib.path_get_basename(path)),
+                                subtitle=GLib.markup_escape_text(folder), activatable=True)
+            row.path = path
+            self.recent_list.append(row)
+        if not paths:
+            empty = Gtk.Label(label="No recent scripts", margin_top=12, margin_bottom=12,
+                              margin_start=12, margin_end=12)
+            empty.add_css_class("dim-label")
+            self.recent_list.append(empty)
+        self.recent_button.set_sensitive(True)
+
+    def _on_recent_activated(self, _listbox, row) -> None:
+        path = getattr(row, "path", None)
+        if path is None:
+            return
+        self.recent_button.get_popover().popdown()
+        self.open_path(path)
+
+    def open_path(self, path: str) -> bool:
+        """Load a script file (and remember it); False with an alert if it can't be read."""
+        try:
+            script = Script.from_file(path)
+        except ScriptError as exc:
+            library.remove_recent(path)
+            Gtk.AlertDialog(message=str(exc)).show(self)
+            return False
+        library.add_recent(path)
+        self.set_script(script)
+        return True
 
     def _schedule_settings_save(self) -> None:
         # Dragging fires many value-changed signals; write the file once it settles.
@@ -272,9 +380,8 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _load_into_window(self, script: Script) -> None:
         """Swap this window into prompter mode."""
-        self.controller.pause()
-        self.controller.set_word_count(script.word_count)
-        self.controller.jump_to_fraction(0.0)
+        if self.session is not None:
+            self.session.pause()
         self._last_frame_us = None
 
         self.prompt_view = PromptView(
@@ -286,24 +393,38 @@ class MainWindow(Adw.ApplicationWindow):
             flip_horizontal=self.settings.get("flip_horizontal"),
             flip_vertical=self.settings.get("flip_vertical"),
         )
-        self.prompt_view.set_text_color(self._parse_color(self.settings.get("text_color")))
+        self.prompt_view.set_text_color(rgba(self.settings.get("text_color")))
+        self.prompt_view.set_highlight_color(rgba(self.settings.get("highlight_color")))
         self.prompt_view.connect("jump-requested", self._on_jump_requested)
+
+        self.session = PromptSession(self.settings, self.prompt_view, self.controller)
+        self.session.on_changed = self._sync
+        self.session.on_countdown = self._on_countdown
+        self.session.on_voice_status = self._on_voice_status
+        self.session.on_level = lambda level: self.mic_level.set_value(level)
+        self.session.on_speed_changed = self._on_session_speed
 
         self.speed_adjustment = Gtk.Adjustment(
             value=self.controller.wpm,
-            lower=20, upper=400,
+            lower=MIN_WPM, upper=MAX_WPM,
             step_increment=1, page_increment=WPM_STEP,
         )
         self.speed_adjustment.connect("value-changed", self._on_speed_changed)
         self.wpm_label = Gtk.Label(label=f"{int(self.controller.wpm)} wpm")
+        self.wpm_label.set_width_chars(9)
 
         self.play_button = Gtk.Button(icon_name="media-playback-start-symbolic")
         self.play_button.set_tooltip_text("Play/Pause (Space)")
         self.play_button.connect("clicked", lambda *_: self.start_playback())
 
-        scale = Gtk.Scale(adjustment=self.speed_adjustment)
-        scale.set_draw_value(False)
-        scale.set_hexpand(True)
+        self.speed_scale = Gtk.Scale(adjustment=self.speed_adjustment)
+        self.speed_scale.set_draw_value(False)
+        self.speed_scale.set_hexpand(True)
+
+        self.mic_button = Gtk.ToggleButton(icon_name="audio-input-microphone-symbolic")
+        self.mic_button.set_tooltip_text("Follow my words (V)")
+        self.mic_button.set_active(self.session.mode == modes.VOICE)
+        self.mic_button.connect("toggled", self._on_mic_toggled)
 
         self.flip_h_button = Gtk.ToggleButton(
             icon_name="object-flip-horizontal-symbolic"
@@ -324,11 +445,9 @@ class MainWindow(Adw.ApplicationWindow):
         control_bar.set_margin_start(18)
         control_bar.set_margin_end(18)
         control_bar.add_css_class("osd")
-        control_bar.append(self.play_button)
-        control_bar.append(scale)
-        control_bar.append(self.wpm_label)
-        control_bar.append(self.flip_h_button)
-        control_bar.append(self.flip_v_button)
+        for child in (self.play_button, self.speed_scale, self.wpm_label, self.mic_button,
+                      self.flip_h_button, self.flip_v_button):
+            control_bar.append(child)
 
         self.control_revealer = Gtk.Revealer(valign=Gtk.Align.END,
                                              transition_type=Gtk.RevealerTransitionType.SLIDE_UP)
@@ -342,10 +461,39 @@ class MainWindow(Adw.ApplicationWindow):
         self.countdown_label.set_can_target(False)
         self.countdown_label.set_visible(False)
 
+        self.status_label = Gtk.Label(halign=Gtk.Align.CENTER, valign=Gtk.Align.START,
+                                      wrap=True, max_width_chars=70)
+        self.status_label.add_css_class("osd")
+        self.status_label.add_css_class("teleprompter-status")
+        self.status_label.set_margin_top(12)
+        self.status_label.set_can_target(False)
+        self.status_label.set_visible(False)
+
+        self.mic_level = Gtk.LevelBar(min_value=0, max_value=1, valign=Gtk.Align.CENTER)
+        self.mic_level.set_size_request(72, 6)
+        self.mic_indicator = Gtk.Box(spacing=6, halign=Gtk.Align.END, valign=Gtk.Align.START)
+        self.mic_indicator.add_css_class("osd")
+        self.mic_indicator.add_css_class("teleprompter-status")
+        self.mic_indicator.set_margin_top(12)
+        self.mic_indicator.set_margin_end(12)
+        self.mic_indicator.append(Gtk.Image(icon_name="audio-input-microphone-symbolic"))
+        self.mic_indicator.append(self.mic_level)
+        self.mic_indicator.set_can_target(False)
+        self.mic_indicator.set_visible(False)
+
+        self.time_label = Gtk.Label(halign=Gtk.Align.START, valign=Gtk.Align.START)
+        self.time_label.add_css_class("osd")
+        self.time_label.add_css_class("teleprompter-status")
+        self.time_label.set_margin_top(12)
+        self.time_label.set_margin_start(12)
+        self.time_label.set_can_target(False)
+        self.time_label.set_visible(False)
+
         self._overlay = Gtk.Overlay()
         self._overlay.set_child(self.prompt_view)
-        self._overlay.add_overlay(self.control_revealer)
-        self._overlay.add_overlay(self.countdown_label)
+        for child in (self.control_revealer, self.countdown_label, self.status_label,
+                      self.mic_indicator, self.time_label):
+            self._overlay.add_overlay(child)
         self._toolbar.set_content(self._overlay)
 
         motion = Gtk.EventControllerMotion()
@@ -355,6 +503,9 @@ class MainWindow(Adw.ApplicationWindow):
         self.header_title.set_title("Teleprompter")
         self.header_title.set_subtitle(script.name)
         self.prompt_view.add_tick_callback(self._on_frame, None)
+        self.session.set_script(script)
+        if self._time_source is None:
+            self._time_source = GLib.timeout_add(TIME_REFRESH_MS, self._refresh_time)
 
     def set_script_from_text(self, text: str, name: str = "Untitled") -> None:
         self.set_script(Script(text=text, name=name))
@@ -362,64 +513,97 @@ class MainWindow(Adw.ApplicationWindow):
     # --- playback -----------------------------------------------------------------
 
     def toggle_play(self) -> None:
-        if self.prompt_view is None:
+        """Play/pause straight away (no countdown)."""
+        if self.session is None:
             return
-        self.controller.toggle()
-        self._update_play_icon()
-        if self.controller.is_playing:
-            self._last_frame_us = None
+        if self.session.is_running:
+            self.session.pause()
+        else:
+            self.session._start_running()
+            self._sync()
 
     def start_playback(self) -> None:
         """Countdown-aware play/pause, used by Space and the play button."""
-        if self.prompt_view is None:
+        if self.session is None:
             return
-        if self.controller.is_playing:
-            self._cancel_countdown()
-            self.controller.pause()
-            self._update_play_icon()
-            self._show_controls()
-            return
-        if self.settings.get("countdown_enabled") and not self.countdown_active:
-            self._begin_countdown()
+        self.session.toggle()
+        if self.session.is_running:
+            self._schedule_hide_controls()
         else:
-            self._start_scrolling()
+            self._show_controls()
 
-    def _begin_countdown(self) -> None:
-        self._countdown = Countdown(3.0)
-        self._countdown.start()
-        self.countdown_label.set_text("3")
-        self.countdown_label.set_visible(True)
-        self.countdown_active = True
-        self._countdown_source = GLib.timeout_add(
-            COUNTDOWN_INTERVAL_MS, self._on_countdown_tick
-        )
+    def _on_countdown(self, digit) -> None:
+        self.countdown_active = digit is not None
+        if digit is None:
+            self.countdown_label.set_visible(False)
+        else:
+            self.countdown_label.set_text(str(digit))
+            self.countdown_label.set_visible(True)
 
-    def _on_countdown_tick(self) -> bool:
-        assert self._countdown is not None
-        remaining = self._countdown.tick(COUNTDOWN_INTERVAL_MS / 1000.0)
-        if remaining is None:
-            self._end_countdown()
+    def _on_voice_status(self, state: str, detail: str) -> None:
+        if state == voice_follow.ERROR:
+            self._show_status(detail)
+            self._show_controls()
+        elif state == voice_follow.DOWNLOADING:
+            spec = self.session.voice.spec
+            self._show_status(f"Downloading the {spec.label} speech model "
+                              f"({spec.download_mb} MB)… {detail}")
+        elif state == voice_follow.LISTENING and detail:
+            self._show_status(detail)
+            GLib.timeout_add_seconds(8, self._hide_notice, detail)
+        else:
+            self.status_label.set_visible(False)
+
+    def _show_status(self, text: str) -> None:
+        self.status_label.set_text(text)
+        self.status_label.set_visible(True)
+
+    def _hide_notice(self, text: str) -> bool:
+        if (self.prompt_view is not None and self.status_label.get_text() == text
+                and self.session.voice.state == voice_follow.LISTENING):
+            self.status_label.set_visible(False)
+        return GLib.SOURCE_REMOVE
+
+    def _on_mic_toggled(self, button) -> None:
+        if self.session is None or button.get_active() == (self.session.mode == modes.VOICE):
+            return
+        mode = self.session.toggle_voice()
+        self.sync_mode(mode)
+        app = self.get_application()
+        if app is not None and hasattr(app, "settings_changed"):
+            app.settings_changed("scroll_mode")
+
+    def _sync(self) -> None:
+        """Bring the prompter's controls in line with the session."""
+        if self.prompt_view is None or self.session is None:
+            return
+        mode = self.session.mode
+        self.play_button.set_icon_name(
+            "media-playback-pause-symbolic" if self.session.is_running
+            else "media-playback-start-symbolic")
+        if self.mic_button.get_active() != (mode == modes.VOICE):
+            self.mic_button.set_active(mode == modes.VOICE)
+        self.speed_scale.set_sensitive(mode != modes.VOICE)
+        wpm = f"{int(round(self.controller.wpm))} wpm"
+        self.wpm_label.set_text(voice_text(self.session.voice) if mode == modes.VOICE
+                                else f"{wpm} · talk" if mode == modes.ACTIVATED else wpm)
+        listening = ((mode == modes.VOICE and self.session.voice.state == voice_follow.LISTENING)
+                     or (mode == modes.ACTIVATED and self.session.activity.running))
+        self.mic_indicator.set_visible(listening)
+        if not listening:
+            self.mic_level.set_value(0)
+        self._refresh_time()
+
+    def _refresh_time(self) -> bool:
+        if self.prompt_view is None or self.session is None:
+            self._time_source = None
             return GLib.SOURCE_REMOVE
-        self.countdown_label.set_text(str(max(1, math.ceil(remaining))))
+        text = self.session.time_text() if self.settings.get("show_time") else ""
+        self.time_label.set_text(text)
+        self.time_label.set_visible(bool(text))
         return GLib.SOURCE_CONTINUE
 
-    def _end_countdown(self) -> None:
-        self.countdown_label.set_visible(False)
-        self.countdown_active = False
-        self._countdown_source = None
-        self._start_scrolling()
-
-    def _cancel_countdown(self) -> None:
-        if self._countdown_source is not None:
-            GLib.source_remove(self._countdown_source)
-            self._countdown_source = None
-        self.countdown_label.set_visible(False)
-        self.countdown_active = False
-
-    def _start_scrolling(self) -> None:
-        self.controller.play()
-        self._update_play_icon()
-        self._last_frame_us = None
+    def _schedule_hide_controls(self) -> None:
         if self._hide_source is not None:
             GLib.source_remove(self._hide_source)
         self._hide_source = GLib.timeout_add_seconds(
@@ -427,13 +611,16 @@ class MainWindow(Adw.ApplicationWindow):
         )
 
     def _hide_controls(self) -> bool:
-        self.control_revealer.set_reveal_child(False)
         self._hide_source = None
+        if self.control_revealer is not None and self.session is not None and self.session.is_running:
+            self.control_revealer.set_reveal_child(False)
         return GLib.SOURCE_REMOVE
 
     def _show_controls(self) -> None:
         if self.control_revealer is not None:
             self.control_revealer.set_reveal_child(True)
+        if self.session is not None and self.session.is_running:
+            self._schedule_hide_controls()
 
     def _on_flip_changed(self) -> None:
         if self.prompt_view is None:
@@ -445,33 +632,31 @@ class MainWindow(Adw.ApplicationWindow):
         self.settings.set("flip_vertical", self.flip_v_button.get_active())
         self.settings.save()
 
-    def _update_play_icon(self) -> None:
-        icon = ("media-playback-pause-symbolic" if self.controller.is_playing
-                else "media-playback-start-symbolic")
-        self.play_button.set_icon_name(icon)
-
     def _on_frame(self, widget, frame_clock, user_data) -> bool:
+        if widget is not self.prompt_view:
+            return GLib.SOURCE_REMOVE  # a replaced prompter
         now = frame_clock.get_frame_time()  # microseconds
-        if self._last_frame_us is None:
-            self._last_frame_us = now
-            return GLib.SOURCE_CONTINUE
-        dt = min((now - self._last_frame_us) / 1e6, 0.25)
+        dt = min((now - self._last_frame_us) / 1e6, 0.25) if self._last_frame_us is not None else 0.0
         self._last_frame_us = now
-        self.controller.tick(dt)
-        if self.controller.is_playing:
-            self.prompt_view.queue_draw()
+        if self.session.tick(dt):
+            widget.queue_draw()
         return GLib.SOURCE_CONTINUE
 
     def _on_jump_requested(self, view, fraction: float) -> None:
-        self.controller.jump_to_fraction(fraction)
-        view.queue_draw()
+        self.session.jump_to_fraction(fraction)
 
     # --- speed ----------------------------------------------------------------------
 
     def _on_speed_changed(self, adjustment) -> None:
         wpm = adjustment.get_value()
-        self.controller.set_speed(wpm)
-        self.wpm_label.set_text(f"{int(round(self.controller.wpm))} wpm")
+        if round(wpm) != round(self.controller.wpm):
+            self.session.change_speed(wpm - self.controller.wpm)
+        self._sync()
+
+    def _on_session_speed(self, wpm: float) -> None:
+        self.sync_speed(wpm)
+        if round(self.speed_adjustment.get_value()) != round(wpm):
+            self.speed_adjustment.set_value(wpm)
 
     def _on_speed_step(self, delta: float) -> bool:
         if self.prompt_view is None:
@@ -501,6 +686,12 @@ class MainWindow(Adw.ApplicationWindow):
         self.start_playback()
         return True
 
+    def _on_v(self) -> bool:
+        if self.prompt_view is None:
+            return False  # typing in the editor
+        self.mic_button.set_active(not self.mic_button.get_active())
+        return True
+
     def _on_escape(self) -> bool:
         if self.get_fullscreened():
             self.unfullscreen()
@@ -519,8 +710,8 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_setting_changed(self, key: str, value) -> None:
         if key == "default_wpm":
             self.sync_speed(value)
-        if key == "voice_follow":
-            self.sync_voice(value)
+        if key == "scroll_mode":
+            self.sync_mode(value)
         app = self.get_application()
         if app is not None and hasattr(app, "settings_changed"):
             app.settings_changed(key)
@@ -533,7 +724,12 @@ class MainWindow(Adw.ApplicationWindow):
                 self.settings.get("line_spacing"),
             )
         elif key == "text_color":
-            self.prompt_view.set_text_color(self._parse_color(value))
+            self.prompt_view.set_text_color(rgba(value))
+        elif key == "highlight_color":
+            self.prompt_view.set_highlight_color(rgba(value))
+        if key in ("microphone", "voice_language", "voice_model", "scroll_mode"):
+            self.session.apply_settings()
+        self._sync()
 
     # --- open file ------------------------------------------------------------------------
 
@@ -549,19 +745,4 @@ class MainWindow(Adw.ApplicationWindow):
             file = dialog.open_finish(result)
         except GLib.Error:
             return  # cancelled
-        try:
-            script = Script.from_file(file.get_path())
-        except ScriptError as exc:
-            alert = Gtk.AlertDialog(message=str(exc))
-            alert.show(self)
-            return
-        self.set_script(script)
-
-    # --- misc --------------------------------------------------------------------------------
-
-    @staticmethod
-    def _parse_color(spec: str) -> Gdk.RGBA:
-        color = Gdk.RGBA()
-        if not color.parse(spec):
-            color.parse("#ffffff")
-        return color
+        self.open_path(file.get_path())

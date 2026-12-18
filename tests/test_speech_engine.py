@@ -121,3 +121,45 @@ def test_other_languages_transcribe_and_track(monkeypatch, spec, language, clip,
             matcher.new_utterance()
     # followed at least 80% of the way (small models misrecognise a little)
     assert matcher.position >= 0.8 * len(matcher.words), (matcher.position, len(matcher.words))
+
+
+# --- hotwords --------------------------------------------------------------------------------
+
+def transcribe(rec, samples, rate=16000):
+    best = ""
+    for i in range(0, len(samples), rate // 10):
+        text, _ = rec.feed(samples[i:i + rate // 10], rate)
+        best = max(best, text, key=len)
+    return best
+
+
+def test_hotwords_fix_a_rare_word(model_dir):
+    """Greedy search hears "brothels" as BRAFFLELS; boosting the script's words fixes it."""
+    from teleprompter.speech.engine import Recognizer
+
+    samples = read_wav(f"{model_dir}/test_wavs/0.wav") + [0.0] * 16000
+    plain = transcribe(Recognizer(ENGLISH_20M), samples)
+    boosted_rec = Recognizer(ENGLISH_20M, hotwords=CLIP_TEXT.split())
+    assert "▁BRO" in boosted_rec.hotwords.replace(" ", "") or "BRO" in boosted_rec.hotwords
+    boosted = transcribe(boosted_rec, samples)
+    assert "BROTHELS" not in plain  # the near miss this guards against
+    assert "BROTHELS" in boosted
+    assert "YELLOW LAMPS" in boosted
+
+
+def test_hotwords_on_another_transducer(monkeypatch):
+    from teleprompter.speech.engine import Recognizer
+
+    root = require_model(monkeypatch, RUSSIAN_SMALL)
+    samples = read_wav(f"{root}/test_wavs/0.wav") + [0.0] * 16000
+    rec = Recognizer(RUSSIAN_SMALL, "ru", hotwords="Я тебя люблю очень-очень сильно".split())
+    matcher = Matcher("Я тебя люблю.")
+    matcher.feed(transcribe(rec, samples))
+    assert matcher.position >= 2
+
+
+def test_models_without_hotwords_ignore_them(monkeypatch):
+    from teleprompter.speech.engine import Recognizer
+
+    require_model(monkeypatch, CHINESE_SMALL)
+    assert Recognizer(CHINESE_SMALL, "zh", hotwords=["Kubernetes"]).hotwords == ""

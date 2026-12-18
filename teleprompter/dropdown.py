@@ -1,14 +1,13 @@
 """DropdownWindow: the prompter panel that slides down from the top of the screen.
 
 Like Textream's notch: a dark panel with rounded bottom corners, centred
-under the top bar, above other windows. Hovering reveals the controls;
-Space/Up/Down/Esc work while it has focus.
+under the top bar (or offset sideways to sit under your camera), above other
+windows. Hovering reveals the controls; Space/Up/Down/Esc/V work while it has
+focus, and system-wide through global shortcuts (shortcuts.py).
 
-On X11 (including XWayland) it's placed and animated with libX11 — see
-overlay.py. Elsewhere it falls back to an ordinary window.
+Playback, modes and timing live in session.PromptSession; position and the
+slide animation in placement.Placement. This module is the view.
 """
-
-import math
 
 import gi
 
@@ -17,17 +16,17 @@ gi.require_version("Gtk", "4.0")
 
 from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
-from teleprompter.countdown import Countdown  # noqa: E402
-from teleprompter.overlay import SLIDE_MS, X11, drop_position, slide_y  # noqa: E402
+from teleprompter import session as modes  # noqa: E402
+from teleprompter import voice_follow  # noqa: E402
+from teleprompter.placement import Placement  # noqa: E402
 from teleprompter.prompt_view import PromptView  # noqa: E402
 from teleprompter.script import Script  # noqa: E402
 from teleprompter.scroll_controller import ScrollController  # noqa: E402
-from teleprompter import voice_follow  # noqa: E402
-from teleprompter.voice_follow import VoiceFollow  # noqa: E402
+from teleprompter.session import PromptSession  # noqa: E402
 
 WPM_STEP = 10
-COUNTDOWN_INTERVAL_MS = 100
 COUNTDOWN_DIM = 0.25  # script opacity behind the 3-2-1, so the digit reads clearly
+TIME_REFRESH_MS = 500
 
 CSS = """
 window.teleprompter-dropdown { background: transparent; }
@@ -50,45 +49,50 @@ window.teleprompter-dropdown { background: transparent; }
 }
 .teleprompter-panel .dropdown-mic levelbar block.filled { background: #ffc94d; }
 .teleprompter-panel .dropdown-mic levelbar block.empty { background: rgba(255,255,255,0.15); }
+.teleprompter-panel .dropdown-time {
+  background: rgba(30,30,36,0.85); color: rgba(255,255,255,0.85);
+  border-radius: 10px; padding: 3px 8px; font-size: 9pt; font-feature-settings: "tnum";
+}
 .teleprompter-panel .dropdown-status {
   background: rgba(30,30,36,0.92); color: white;
   border-radius: 10px; padding: 4px 10px; font-size: 10pt;
 }
+.teleprompter-panel .drag-handle { opacity: 0.6; }
 """
 
 HIDDEN, SHOWING, SHOWN, HIDING = "hidden", "showing", "shown", "hiding"
 
 
-def _x11_xid(surface):
-    """XID of a GdkX11 surface, or None when not on the X11 backend."""
-    try:
-        gi.require_version("GdkX11", "4.0")
-        from gi.repository import GdkX11
-    except (ValueError, ImportError):
-        return None
-    if not isinstance(surface, GdkX11.X11Surface):
-        return None
-    return GdkX11.X11Surface.get_xid(surface)
+def rgba(spec: str) -> Gdk.RGBA:
+    color = Gdk.RGBA()
+    if not color.parse(spec):
+        color.parse("#ffffff")
+    return color
+
+
+def voice_text(voice) -> str:
+    """Short voice-follow status for a label."""
+    return {
+        voice_follow.LISTENING: "Listening",
+        voice_follow.LOADING: "Starting…",
+        voice_follow.DOWNLOADING: f"Model {voice.detail}",
+        voice_follow.ERROR: "Mic off",
+    }.get(voice.state, "Voice")
 
 
 class DropdownWindow(Gtk.Window):
-    """The drop-down prompter. Owns its own ScrollController."""
+    """The drop-down prompter view over a PromptSession."""
 
     def __init__(self, settings, script: Script | None = None, application=None) -> None:
         super().__init__(application=application, decorated=False, resizable=False)
         self.settings = settings
         self.state = HIDDEN
-        self.countdown_active = False
-        self._countdown: Countdown | None = None
-        self._countdown_source: int | None = None
         self._last_frame_us: int | None = None
-        self._slide = None  # (start_y, end_y, start_us, on_done)
-        self._x11: X11 | None = None
-        self._xid: int | None = None
-        self._pos = None
+        self.placement = Placement(self, settings)
         self.on_state_changed = None  # callback(window), e.g. to update the tray menu
         self.on_speed_changed = None  # callback(wpm) when the user changes speed here
-        self.on_voice_changed = None  # callback(enabled) when the mic toggle is flipped here
+        self.on_mode_changed = None   # callback(mode) when the mode is switched here
+        self.on_voice_changed = None  # callback(enabled): voice follow switched here
 
         self.add_css_class("teleprompter-dropdown")
         self.set_title("Teleprompter")
@@ -108,62 +112,22 @@ class DropdownWindow(Gtk.Window):
             flip_horizontal=settings.get("flip_horizontal"),
             flip_vertical=settings.get("flip_vertical"),
         )
-        color = Gdk.RGBA()
-        color.parse(settings.get("text_color"))
-        self.prompt_view.set_text_color(color)
+        self.prompt_view.set_text_color(rgba(settings.get("text_color")))
+        self.prompt_view.set_highlight_color(rgba(settings.get("highlight_color")))
         self.prompt_view.set_hexpand(True)
         self.prompt_view.set_vexpand(True)
         self.prompt_view.connect("jump-requested", self._on_jump)
         self.prompt_view.add_tick_callback(self._on_frame, None)
-        highlight = Gdk.RGBA()
-        highlight.parse(settings.get("highlight_color"))
-        self.prompt_view.set_highlight_color(highlight)
 
-        self.voice = VoiceFollow(
-            self.prompt_view, self.controller, on_status=self._on_voice_status,
-            language=settings.get("voice_language"),
-            model_id=settings.get("voice_model"),
-            microphone=settings.get("microphone"),
-            on_level=self._on_mic_level,
-        )
+        self.session = PromptSession(settings, self.prompt_view, self.controller)
+        self.session.on_changed = self._sync
+        self.session.on_countdown = self._on_countdown
+        self.session.on_voice_status = self._on_voice_status
+        self.session.on_level = self._on_mic_level
+        self.session.on_speed_changed = self._on_session_speed
 
         self._build_controls()
-
-        self.countdown_label = Gtk.Label()
-        self.countdown_label.add_css_class("dropdown-countdown")
-        self.countdown_label.set_can_target(False)
-        self.countdown_label.set_visible(False)
-
-        overlay = Gtk.Overlay()
-        overlay.set_child(self.prompt_view)
-        overlay.add_overlay(self.controls_revealer)
-        overlay.add_overlay(self.countdown_label)
-        self.status_label = Gtk.Label(halign=Gtk.Align.CENTER, valign=Gtk.Align.START)
-        self.status_label.add_css_class("dropdown-status")
-        self.status_label.set_margin_top(8)
-        self.status_label.set_wrap(True)
-        self.status_label.set_max_width_chars(60)
-        self.status_label.set_can_target(False)
-        self.status_label.set_visible(False)
-        overlay.add_overlay(self.status_label)
-
-        # Live mic meter (top-right) while listening: proof it can hear you.
-        self.mic_level = Gtk.LevelBar(min_value=0, max_value=1, valign=Gtk.Align.CENTER)
-        self.mic_level.set_size_request(56, 6)
-        mic_icon = Gtk.Image(icon_name="audio-input-microphone-symbolic")
-        self.mic_indicator = Gtk.Box(spacing=6, halign=Gtk.Align.END, valign=Gtk.Align.START)
-        self.mic_indicator.add_css_class("dropdown-mic")
-        self.mic_indicator.set_margin_top(8)
-        self.mic_indicator.set_margin_end(10)
-        self.mic_indicator.append(mic_icon)
-        self.mic_indicator.append(self.mic_level)
-        self.mic_indicator.set_can_target(False)
-        self.mic_indicator.set_visible(False)
-        overlay.add_overlay(self.mic_indicator)
-        overlay.add_css_class("teleprompter-panel")
-        overlay.set_overflow(Gtk.Overflow.HIDDEN)  # clip to the rounded corners
-        self.set_child(overlay)
-
+        self._build_overlays()
         hover = Gtk.EventControllerMotion()
         hover.connect("enter", lambda *_: self.controls_revealer.set_reveal_child(True))
         hover.connect("leave", lambda *_: self._maybe_hide_controls())
@@ -171,34 +135,67 @@ class DropdownWindow(Gtk.Window):
         self._build_shortcuts()
         self.apply_size()
         self.connect("close-request", self._on_close_request)
-        self._sync_voice_controls()
+        self._time_source = GLib.timeout_add(TIME_REFRESH_MS, self._refresh_time)
+        self._sync()
 
-    # --- construction -------------------------------------------------------------
+    # --- session shortcuts --------------------------------------------------------------
+
+    @property
+    def voice(self):
+        return self.session.voice
+
+    @property
+    def countdown_active(self) -> bool:
+        return self.session.countdown_active
+
+    @property
+    def is_running(self) -> bool:
+        """Scrolling, counting down, or listening."""
+        return self.session.is_running
+
+    @property
+    def voice_mode(self) -> bool:
+        return self.session.mode == modes.VOICE
+
+    # --- construction --------------------------------------------------------------------
 
     def _build_controls(self) -> None:
         self.play_button = Gtk.Button(icon_name="media-playback-start-symbolic")
         self.play_button.set_tooltip_text("Play/Pause (Space)")
         self.play_button.connect("clicked", lambda *_: self.toggle_playback())
-        slower = self.slower_button = Gtk.Button(icon_name="go-down-symbolic", tooltip_text="Slower (Down)")
-        slower.connect("clicked", lambda *_: self.change_speed(-WPM_STEP))
-        faster = self.faster_button = Gtk.Button(icon_name="go-up-symbolic", tooltip_text="Faster (Up)")
-        faster.connect("clicked", lambda *_: self.change_speed(+WPM_STEP))
-        self.mic_button = Gtk.ToggleButton(icon_name="audio-input-microphone-symbolic")
-        self.mic_button.set_tooltip_text("Follow my voice (V)")
-        self.mic_button.set_active(self.settings.get("voice_follow"))
-        self.mic_button.connect("toggled", self._on_mic_toggled)
+        self.slower_button = Gtk.Button(icon_name="go-down-symbolic", tooltip_text="Slower (Down)")
+        self.slower_button.connect("clicked", lambda *_: self.change_speed(-WPM_STEP))
+        self.faster_button = Gtk.Button(icon_name="go-up-symbolic", tooltip_text="Faster (Up)")
+        self.faster_button.connect("clicked", lambda *_: self.change_speed(+WPM_STEP))
         restart = Gtk.Button(icon_name="media-skip-backward-symbolic", tooltip_text="Back to start")
         restart.connect("clicked", lambda *_: self.restart())
         close = Gtk.Button(icon_name="window-close-symbolic", tooltip_text="Hide (Esc)")
         close.connect("clicked", lambda *_: self.slide_up())
-        self.wpm_label = Gtk.Label(label=self._wpm_text())
-        self.wpm_label.set_width_chars(8)
+        self.mic_button = Gtk.ToggleButton(icon_name="audio-input-microphone-symbolic")
+        self.mic_button.set_tooltip_text("Follow my words (V)")
+        self.mic_button.set_active(self.session.mode == modes.VOICE)
+        self.mic_button.connect("toggled", self._on_mic_toggled)
+        self.wpm_label = Gtk.Label()
+        self.wpm_label.set_width_chars(9)
+
+        # Drag sideways to sit the panel under your camera.
+        self.drag_handle = Gtk.Image(icon_name="list-drag-handle-symbolic")
+        self.drag_handle.add_css_class("drag-handle")
+        self.drag_handle.set_tooltip_text("Drag to move sideways · double-click to re-centre")
+        drag = Gtk.GestureDrag()
+        drag.connect("drag-update", self._on_drag_update)
+        drag.connect("drag-end", self._on_drag_end)
+        self.drag_handle.add_controller(drag)
+        recentre = Gtk.GestureClick()
+        recentre.connect("pressed", lambda _g, n, *_: n == 2 and self.set_offset(0))
+        self.drag_handle.add_controller(recentre)
 
         box = Gtk.Box(spacing=4, halign=Gtk.Align.CENTER, valign=Gtk.Align.END)
         box.set_margin_bottom(10)
         box.add_css_class("dropdown-controls")
-        for child in (restart, slower, self.play_button, faster, self.wpm_label, self.mic_button, close):
-            if isinstance(child, (Gtk.Button, Gtk.ToggleButton)):
+        for child in (self.drag_handle, restart, self.slower_button, self.play_button,
+                      self.faster_button, self.wpm_label, self.mic_button, close):
+            if isinstance(child, Gtk.Button):  # ToggleButton is a Button
                 child.add_css_class("flat")
                 child.add_css_class("circular")
             box.append(child)
@@ -209,6 +206,49 @@ class DropdownWindow(Gtk.Window):
         )
         self.controls_revealer.set_child(box)
         self.controls_revealer.set_reveal_child(False)
+
+    def _build_overlays(self) -> None:
+        self.countdown_label = Gtk.Label()
+        self.countdown_label.add_css_class("dropdown-countdown")
+        self.countdown_label.set_can_target(False)
+        self.countdown_label.set_visible(False)
+
+        self.status_label = Gtk.Label(halign=Gtk.Align.CENTER, valign=Gtk.Align.START)
+        self.status_label.add_css_class("dropdown-status")
+        self.status_label.set_margin_top(8)
+        self.status_label.set_wrap(True)
+        self.status_label.set_max_width_chars(60)
+        self.status_label.set_can_target(False)
+        self.status_label.set_visible(False)
+
+        # Live mic meter (top-right) while listening: proof it can hear you.
+        self.mic_level = Gtk.LevelBar(min_value=0, max_value=1, valign=Gtk.Align.CENTER)
+        self.mic_level.set_size_request(56, 6)
+        self.mic_indicator = Gtk.Box(spacing=6, halign=Gtk.Align.END, valign=Gtk.Align.START)
+        self.mic_indicator.add_css_class("dropdown-mic")
+        self.mic_indicator.set_margin_top(8)
+        self.mic_indicator.set_margin_end(10)
+        self.mic_indicator.append(Gtk.Image(icon_name="audio-input-microphone-symbolic"))
+        self.mic_indicator.append(self.mic_level)
+        self.mic_indicator.set_can_target(False)
+        self.mic_indicator.set_visible(False)
+
+        # Time left / pace (top-left)
+        self.time_label = Gtk.Label(halign=Gtk.Align.START, valign=Gtk.Align.START)
+        self.time_label.add_css_class("dropdown-time")
+        self.time_label.set_margin_top(8)
+        self.time_label.set_margin_start(10)
+        self.time_label.set_can_target(False)
+        self.time_label.set_visible(False)
+
+        overlay = Gtk.Overlay()
+        overlay.set_child(self.prompt_view)
+        for child in (self.controls_revealer, self.countdown_label, self.status_label,
+                      self.mic_indicator, self.time_label):
+            overlay.add_overlay(child)
+        overlay.add_css_class("teleprompter-panel")
+        overlay.set_overflow(Gtk.Overflow.HIDDEN)  # clip to the rounded corners
+        self.set_child(overlay)
 
     def _build_shortcuts(self) -> None:
         sc = Gtk.ShortcutController()
@@ -227,249 +267,189 @@ class DropdownWindow(Gtk.Window):
         add("v", lambda: self.mic_button.set_active(not self.mic_button.get_active()))
         self.add_controller(sc)
 
-    # --- script / settings ----------------------------------------------------------
+    # --- script / settings ------------------------------------------------------------------
 
     def set_script(self, script: Script) -> None:
-        self._cancel_countdown()
-        self.controller.pause()
-        self.prompt_view.script = script
-        self.controller.set_word_count(script.word_count)
         self.prompt_view.apply_typography(
             self.settings.get("font_family"),
             self.settings.get("dropdown_font_size"),
             self.settings.get("line_spacing"),
         )
-        self.controller.jump_to_fraction(0.0)
-        self.voice.set_script(script.text)
-        self._update_play_icon()
+        self.session.set_script(script)
 
     def apply_settings(self) -> None:
-        """Re-read typography/colour/flip/size after a settings change."""
+        """Re-read typography/colour/flip/size/mode after a settings change."""
         self.prompt_view.apply_typography(
             self.settings.get("font_family"),
             self.settings.get("dropdown_font_size"),
             self.settings.get("line_spacing"),
         )
-        color = Gdk.RGBA()
-        color.parse(self.settings.get("text_color"))
-        self.prompt_view.set_text_color(color)
+        self.prompt_view.set_text_color(rgba(self.settings.get("text_color")))
+        self.prompt_view.set_highlight_color(rgba(self.settings.get("highlight_color")))
         self.prompt_view.apply_flip(
             self.settings.get("flip_horizontal"), self.settings.get("flip_vertical")
         )
-        highlight = Gdk.RGBA()
-        highlight.parse(self.settings.get("highlight_color"))
-        self.prompt_view.set_highlight_color(highlight)
-        self.voice.set_microphone(self.settings.get("microphone"))
-        self.voice.set_model(self.settings.get("voice_language"), self.settings.get("voice_model"))
-        if self.mic_button.get_active() != self.settings.get("voice_follow"):
-            self.mic_button.set_active(self.settings.get("voice_follow"))
+        self.session.apply_settings()
         self.apply_size()
+        self._sync()
 
     def apply_size(self) -> None:
-        self.set_size_request(self.settings.get("dropdown_width"), self.settings.get("dropdown_height"))
-        self.set_default_size(self.settings.get("dropdown_width"), self.settings.get("dropdown_height"))
-        if self.state == SHOWN and self._xid is not None:
-            GLib.idle_add(self._reposition)
+        width, height = self.settings.get("dropdown_width"), self.settings.get("dropdown_height")
+        self.set_size_request(width, height)
+        self.set_default_size(width, height)
+        if self.state == SHOWN and self.placement.active:
+            GLib.idle_add(self.placement.reposition)
 
-    # --- voice follow --------------------------------------------------------------------
+    def set_offset(self, offset: float) -> None:
+        """Horizontal offset from the screen centre (logical px); saved."""
+        self.settings.set("dropdown_offset", int(round(offset)))
+        self.settings.save()
+        if self.state == SHOWN:
+            self.placement.reposition()
 
-    @property
-    def voice_mode(self) -> bool:
-        return self.mic_button.get_active()
+    # --- modes ------------------------------------------------------------------------------
 
-    @property
-    def is_running(self) -> bool:
-        """Scrolling, counting down, or listening."""
-        return self.controller.is_playing or self.countdown_active or self.voice.listening
+    def set_mode(self, mode: str) -> None:
+        """Switch scroll mode from outside (editor, Settings); doesn't call back."""
+        self.session.set_mode(mode)
 
     def set_voice_mode(self, enabled: bool) -> None:
-        """Turn voice follow on/off (from outside, e.g. Settings)."""
         if self.mic_button.get_active() != enabled:
             self.mic_button.set_active(enabled)
 
+    def toggle_voice(self) -> None:
+        self.mic_button.set_active(not self.mic_button.get_active())
+
     def _on_mic_toggled(self, button) -> None:
-        enabled = button.get_active()
-        was_running = self.is_running
-        if enabled:
-            self._cancel_countdown()
-            self.controller.pause()
-            if was_running:
-                self.voice.start()
-            else:
-                self.voice._set(voice_follow.PAUSED)
-        else:
-            self.voice.disable()
-            if was_running:
-                self._play()
-        if self.settings.get("voice_follow") != enabled:
-            self.settings.set("voice_follow", enabled)
-            self.settings.save()
-            if self.on_voice_changed:
-                self.on_voice_changed(enabled)
-        self._sync_voice_controls()
-        self._update_play_icon()
+        if button.get_active() == self.voice_mode:
+            return  # in sync already (set from the session)
+        mode = self.session.toggle_voice()
+        if self.on_mode_changed:
+            self.on_mode_changed(mode)
+        if self.on_voice_changed:
+            self.on_voice_changed(mode == modes.VOICE)
         self._notify()
-
-    def _sync_voice_controls(self) -> None:
-        voice = self.voice_mode
-        self.slower_button.set_visible(not voice)
-        self.faster_button.set_visible(not voice)
-        self.wpm_label.set_text(self._voice_text() if voice else self._wpm_text())
-
-    def _voice_text(self) -> str:
-        return {
-            voice_follow.LISTENING: "Listening",
-            voice_follow.LOADING: "Starting…",
-            voice_follow.DOWNLOADING: f"Model {self.voice.detail}",
-            voice_follow.ERROR: "Mic off",
-        }.get(self.voice.state, "Voice")
 
     def _on_voice_status(self, state: str, detail: str) -> None:
         if state == voice_follow.ERROR:
-            self.status_label.set_text(detail)
-            self.status_label.set_visible(True)
+            self._show_status(detail)
             self.controls_revealer.set_reveal_child(True)
         elif state == voice_follow.DOWNLOADING:
-            self.status_label.set_text(
-                f"Downloading the {self.voice.spec.label} speech model "
-                f"({self.voice.spec.download_mb} MB)… {detail}")
-            self.status_label.set_visible(True)
+            self._show_status(f"Downloading the {self.voice.spec.label} speech model "
+                              f"({self.voice.spec.download_mb} MB)… {detail}")
         elif state == voice_follow.LISTENING and detail:
-            self.status_label.set_text(detail)  # switched mic, can't hear you, ...
-            self.status_label.set_visible(True)
+            self._show_status(detail)  # can't hear you, wrong language, ...
             GLib.timeout_add_seconds(8, self._hide_notice, detail)
-        elif state == voice_follow.LISTENING:
-            self.status_label.set_visible(False)
         else:
             self.status_label.set_visible(False)
-        listening = state == voice_follow.LISTENING
-        self.mic_indicator.set_visible(listening)
-        if not listening:
-            self.mic_level.set_value(0)
-        if self.voice_mode:
-            self.wpm_label.set_text(self._voice_text())
-        self._update_play_icon()
         self._notify()
 
-    # --- playback ----------------------------------------------------------------------
-
-    def _on_mic_level(self, level: float) -> None:
-        self.mic_level.set_value(level)
+    def _show_status(self, text: str) -> None:
+        self.status_label.set_text(text)
+        self.status_label.set_visible(True)
 
     def _hide_notice(self, text: str) -> bool:
         if self.status_label.get_text() == text and self.voice.state == voice_follow.LISTENING:
             self.status_label.set_visible(False)
         return GLib.SOURCE_REMOVE
 
+    def _on_mic_level(self, level: float) -> None:
+        self.mic_level.set_value(level)
+
+    # --- playback -----------------------------------------------------------------------------
+
     def toggle_playback(self) -> None:
-        if self.voice_mode:
-            self.voice.toggle()
-            if self.voice.listening:
-                self.controls_revealer.set_reveal_child(False)
-            else:
-                self.controls_revealer.set_reveal_child(True)
-            self._update_play_icon()
-            self._notify()
-            return
-        if self.controller.is_playing or self.countdown_active:
-            self._cancel_countdown()
-            self.controller.pause()
-            self.controls_revealer.set_reveal_child(True)
-        elif self.settings.get("countdown_enabled") and self.controller.progress_fraction == 0.0:
-            self._begin_countdown()
-        else:
-            self._play()
-        self._update_play_icon()
+        self.session.toggle()
+        # Controls stay up while paused (and during the countdown); out of the way when going.
+        self.controls_revealer.set_reveal_child(
+            not self.session.is_running or self.session.countdown_active)
         self._notify()
 
     def start(self) -> None:
         """Slide down (if needed) and begin playback, with countdown if enabled."""
         self.slide_down()
-        if not self.is_running:
+        if not self.session.is_running:
             self.toggle_playback()
 
     def restart(self) -> None:
-        self.controller.jump_to_fraction(0.0)
-        self.voice.restart()
-        self.prompt_view.queue_draw()
+        self.session.restart()
 
     def change_speed(self, delta: float) -> None:
         """User changed speed here (keys/buttons/tray scroll): tell listeners."""
-        self.set_speed(self.controller.wpm + delta)
-        if self.on_speed_changed:
-            self.on_speed_changed(self.controller.wpm)
+        self.session.change_speed(delta)
 
     def set_speed(self, wpm: float) -> None:
         """Set speed from outside (e.g. the editor slider); doesn't call back."""
-        self.controller.set_speed(wpm)
-        self.wpm_label.set_text(self._wpm_text())
+        self.session.set_speed(wpm)
 
-    def _wpm_text(self) -> str:
-        return f"{int(round(self.controller.wpm))} wpm"
+    def _on_session_speed(self, wpm: float) -> None:
+        if self.on_speed_changed:
+            self.on_speed_changed(wpm)
 
-    def _play(self) -> None:
-        self.controller.play()
-        self._last_frame_us = None
-        self.controls_revealer.set_reveal_child(False)
-
-    def _begin_countdown(self) -> None:
-        self._countdown = Countdown(3.0)
-        self._countdown.start()
-        self.countdown_active = True
-        self.countdown_label.set_text("3")
-        self.countdown_label.set_visible(True)
-        self.prompt_view.set_opacity(COUNTDOWN_DIM)
-        self._countdown_source = GLib.timeout_add(COUNTDOWN_INTERVAL_MS, self._on_countdown_tick)
-
-    def _on_countdown_tick(self) -> bool:
-        remaining = self._countdown.tick(COUNTDOWN_INTERVAL_MS / 1000.0)
-        if remaining is None:
-            self._countdown_source = None
-            self.countdown_active = False
+    def _on_countdown(self, digit) -> None:
+        if digit is None:
             self.countdown_label.set_visible(False)
             self.prompt_view.set_opacity(1.0)
-            self._play()
-            self._update_play_icon()
+            if self.session.is_running:
+                self.controls_revealer.set_reveal_child(False)
             self._notify()
-            return GLib.SOURCE_REMOVE
-        self.countdown_label.set_text(str(max(1, math.ceil(remaining))))
+        else:
+            self.countdown_label.set_text(str(digit))
+            self.countdown_label.set_visible(True)
+            self.prompt_view.set_opacity(COUNTDOWN_DIM)
+
+    def _sync(self) -> None:
+        """Bring buttons and labels in line with the session."""
+        mode = self.session.mode
+        self.play_button.set_icon_name(
+            "media-playback-pause-symbolic" if self.session.is_running
+            else "media-playback-start-symbolic")
+        timed = mode != modes.VOICE
+        self.slower_button.set_visible(timed)
+        self.faster_button.set_visible(timed)
+        if self.mic_button.get_active() != (mode == modes.VOICE):
+            self.mic_button.set_active(mode == modes.VOICE)
+        wpm = f"{int(round(self.controller.wpm))} wpm"
+        self.wpm_label.set_text(voice_text(self.voice) if mode == modes.VOICE
+                                else f"{wpm} · talk" if mode == modes.ACTIVATED else wpm)
+        listening = ((mode == modes.VOICE and self.voice.state == voice_follow.LISTENING)
+                     or (mode == modes.ACTIVATED and self.session.activity.running))
+        self.mic_indicator.set_visible(listening)
+        if not listening:
+            self.mic_level.set_value(0)
+        self._refresh_time()
+
+    def _refresh_time(self) -> bool:
+        text = self.session.time_text() if self.settings.get("show_time") else ""
+        self.time_label.set_text(text)
+        self.time_label.set_visible(bool(text) and self.state != HIDDEN)
         return GLib.SOURCE_CONTINUE
 
-    def _cancel_countdown(self) -> None:
-        if self._countdown_source is not None:
-            GLib.source_remove(self._countdown_source)
-            self._countdown_source = None
-        self.countdown_active = False
-        self.countdown_label.set_visible(False)
-        self.prompt_view.set_opacity(1.0)
-
-    def _update_play_icon(self) -> None:
-        playing = self.is_running
-        self.play_button.set_icon_name(
-            "media-playback-pause-symbolic" if playing else "media-playback-start-symbolic"
-        )
-
     def _maybe_hide_controls(self) -> None:
-        if self.controller.is_playing or self.voice.listening:
+        if self.session.is_running:
             self.controls_revealer.set_reveal_child(False)
 
     def _on_jump(self, view, fraction: float) -> None:
-        self.controller.jump_to_fraction(fraction)
-        if self.voice_mode:
-            self.voice.jump_to_fraction(fraction)
-        view.queue_draw()
+        self.session.jump_to_fraction(fraction)
 
     def _on_frame(self, widget, clock, _data) -> bool:
         now = clock.get_frame_time()
         dt = min((now - self._last_frame_us) / 1e6, 0.25) if self._last_frame_us is not None else 0.0
         self._last_frame_us = now
-        self.controller.tick(dt)
-        moved = self.voice_mode and self.voice.tick(dt)
-        if self.controller.is_playing or moved:
+        if self.session.tick(dt):
             widget.queue_draw()
         return GLib.SOURCE_CONTINUE
 
-    # --- slide in/out ---------------------------------------------------------------------
+    # --- moving sideways -------------------------------------------------------------------------
+
+    def _on_drag_update(self, _gesture, dx, _dy) -> None:
+        self.placement.nudge(dx * self.get_scale_factor())
+
+    def _on_drag_end(self, _gesture, dx, _dy) -> None:
+        if abs(dx) >= 2:
+            self.set_offset(self.settings.get("dropdown_offset") + dx)
+
+    # --- slide in/out ------------------------------------------------------------------------------
 
     def slide_down(self) -> None:
         if self.state in (SHOWN, SHOWING):
@@ -477,38 +457,31 @@ class DropdownWindow(Gtk.Window):
             return
         if not self.get_realized():
             self.realize()
-        self._setup_x11()
-        if self._xid is None:  # not X11: plain window
+        if not self.placement.setup():  # not X11: plain window
             self.present()
             self._set_state(SHOWN)
             return
-        self._pos = self._compute_position()
-        start = self._pos.hidden_y if self.state == HIDDEN else self._current_y
-        self._x11.move(self._xid, self._pos.x, start)
+        from_hidden = self.state == HIDDEN
         self.present()
         self._set_state(SHOWING)
-        self._animate(start, self._pos.shown_y, lambda: self._set_state(SHOWN))
+        self.placement.slide_in(from_hidden, lambda: self._set_state(SHOWN))
 
     def slide_up(self) -> None:
         if self.state in (HIDDEN, HIDING):
             return
         # Hidden means paused: reopening resumes where you left off.
-        self._cancel_countdown()
-        self.controller.pause()
-        self.voice.stop()
-        self._update_play_icon()
-        if self._xid is None:
+        self.session.pause()
+        if not self.placement.active:
             self.set_visible(False)
             self._set_state(HIDDEN)
             return
-        self._pos = self._compute_position()
         self._set_state(HIDING)
 
         def done():
             self.set_visible(False)
             self._set_state(HIDDEN)
 
-        self._animate(self._current_y, self._pos.hidden_y, done)
+        self.placement.slide_out(done)
 
     def toggle(self) -> None:
         if self.state in (SHOWN, SHOWING):
@@ -516,73 +489,9 @@ class DropdownWindow(Gtk.Window):
         else:
             self.slide_down()
 
-    def _setup_x11(self) -> None:
-        if self._xid is not None:
-            return
-        xid = _x11_xid(self.get_surface())
-        if xid is None:
-            return
-        try:
-            self._x11 = self._x11 or X11()
-        except OSError:
-            return
-        self._xid = xid
-        self._x11.make_overlay(xid)
-        self._current_y = 0
-
-    def _monitor(self):
-        """The monitor under the pointer (so it drops on the screen you're using)."""
-        monitors = [m for m in self.get_display().get_monitors()]
-        pointer = self._x11.pointer() if self._x11 is not None else None
-        if pointer is not None:
-            px, py = pointer  # device pixels
-            for m in monitors:
-                g, s = m.get_geometry(), m.get_scale_factor()
-                if g.x * s <= px < (g.x + g.width) * s and g.y * s <= py < (g.y + g.height) * s:
-                    return m
-        return monitors[0]
-
-    def _compute_position(self):
-        monitor = self._monitor()
-        geo = monitor.get_geometry()
-        top = geo.y
-        get_workarea = getattr(monitor, "get_workarea", None)
-        if get_workarea is not None:
-            top = get_workarea().y
-        return drop_position(
-            monitor_x=geo.x, monitor_width=geo.width, workarea_top=top,
-            scale=self.get_scale_factor(),
-            width=self.settings.get("dropdown_width"),
-            height=self.settings.get("dropdown_height"),
-        )
-
-    def _reposition(self) -> bool:
-        if self._xid is not None and self.state == SHOWN:
-            self._pos = self._compute_position()
-            self._current_y = self._pos.shown_y
-            self._x11.move(self._xid, self._pos.x, self._pos.shown_y)
-        return GLib.SOURCE_REMOVE
-
-    def _animate(self, start_y: int, end_y: int, on_done) -> None:
-        start_us = GLib.get_monotonic_time()
-        self._slide = (start_y, end_y, start_us, on_done)
-        GLib.timeout_add(8, self._slide_step, self._slide)
-
-    def _slide_step(self, slide) -> bool:
-        if slide is not self._slide:  # superseded by a newer slide
-            return GLib.SOURCE_REMOVE
-        start_y, end_y, start_us, on_done = slide
-        elapsed_ms = (GLib.get_monotonic_time() - start_us) / 1000.0
-        self._current_y = slide_y(start_y, end_y, elapsed_ms)
-        self._x11.move(self._xid, self._pos.x, self._current_y)
-        if elapsed_ms >= SLIDE_MS:
-            self._slide = None
-            on_done()
-            return GLib.SOURCE_REMOVE
-        return GLib.SOURCE_CONTINUE
-
     def _set_state(self, state: str) -> None:
         self.state = state
+        self._refresh_time()
         self._notify()
 
     def _notify(self) -> None:

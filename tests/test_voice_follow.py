@@ -30,8 +30,9 @@ class FakeListener:
     instances = []
 
     def __init__(self, spec, on_transcript, on_utterance_end, on_error, on_ready, language="",
-                 on_level=None):
+                 on_level=None, hotwords=()):
         self.on_level = on_level
+        self.hotwords = list(hotwords)
         self.spec, self.language = spec, language
         self.on_transcript, self.on_utterance_end = on_transcript, on_utterance_end
         self.on_error, self.on_ready = on_error, on_ready
@@ -226,8 +227,8 @@ def test_mic_toggle_switches_to_voice_mode(dropdown):
     assert dropdown.voice_mode
     assert not dropdown.faster_button.get_visible()
     assert dropdown.wpm_label.get_text() == "Voice"
-    assert dropdown.settings.get("voice_follow") is True
-    assert SettingsStore(path=dropdown.settings.path).get("voice_follow") is True
+    assert dropdown.settings.get("scroll_mode") == "voice"
+    assert SettingsStore(path=dropdown.settings.path).get("scroll_mode") == "voice"
 
 
 def test_space_listens_instead_of_scrolling(dropdown):
@@ -274,7 +275,7 @@ def test_voice_error_shows_status(dropdown):
 
 
 def test_settings_turn_voice_on(dropdown):
-    dropdown.settings.set("voice_follow", True)
+    dropdown.settings.set("scroll_mode", "voice")
     dropdown.apply_settings()
     assert dropdown.voice_mode
 
@@ -444,3 +445,30 @@ def test_dropdown_shows_mic_meter_while_listening(dropdown):
     assert dropdown.mic_level.get_value() == pytest.approx(0.7)
     dropdown.toggle_playback()
     assert not dropdown.mic_indicator.get_visible()
+
+
+# --- hotwords ------------------------------------------------------------------------------------
+
+def test_listener_gets_the_script_words_without_annotations():
+    view, controller = make_view()
+    voice = vf.VoiceFollow(view, controller, listener_factory=FakeListener, engine_check=lambda: None,
+                           source_resolver=lambda m: ("pulsesrc", None))
+    voice.set_script("Hello Kubernetes [pause for effect] fans [slide]")
+    voice.start()
+    assert FakeListener.instances[-1].hotwords == ["Hello", "Kubernetes", "fans"]
+
+
+def test_new_script_gets_a_new_recognizer_with_its_words():
+    view, controller = make_view()
+    voice = vf.VoiceFollow(view, controller, listener_factory=FakeListener, engine_check=lambda: None,
+                           source_resolver=lambda m: ("pulsesrc", None))
+    voice.set_script("alpha beta")
+    voice.start()
+    first = FakeListener.instances[-1]
+    voice.set_script("alpha beta")       # same words: keep the loaded model
+    voice.start()
+    assert FakeListener.instances[-1] is first
+    voice.set_script("gamma delta")
+    voice.start()
+    assert FakeListener.instances[-1] is not first
+    assert FakeListener.instances[-1].hotwords == ["gamma", "delta"]

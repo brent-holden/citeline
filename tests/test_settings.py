@@ -32,3 +32,40 @@ def test_unknown_key_raises(tmp_path):
         raise AssertionError("expected KeyError")
     except KeyError:
         pass
+
+
+def test_new_defaults(tmp_path):
+    s = SettingsStore(path=str(tmp_path / "s.ini"))
+    assert s.get("scroll_mode") == "speed"
+    assert s.get("dropdown_offset") == 0
+    assert s.get("dropdown_monitor") == ""
+    assert s.get("show_time") is True
+
+
+def test_voice_follow_true_migrates_to_voice_mode(tmp_path):
+    p = tmp_path / "s.ini"
+    p.write_text("[Settings]\nvoice_follow=true\nfont_size=60\n")
+    s = SettingsStore(path=str(p))
+    assert s.get("scroll_mode") == "voice"
+    assert s.get("font_size") == 60
+    s.save()
+    text = p.read_text()
+    assert "voice_follow" not in text and "scroll_mode=voice" in text
+
+
+def test_voice_follow_false_migrates_to_speed(tmp_path):
+    p = tmp_path / "s.ini"
+    p.write_text("[Settings]\nvoice_follow=false\n")
+    assert SettingsStore(path=str(p)).get("scroll_mode") == "speed"
+
+
+def test_existing_scroll_mode_wins_over_old_key(tmp_path):
+    p = tmp_path / "s.ini"
+    p.write_text("[Settings]\nvoice_follow=true\nscroll_mode=activated\n")
+    assert SettingsStore(path=str(p)).get("scroll_mode") == "activated"
+
+
+def test_garbage_voice_follow_migrates_to_speed(tmp_path):
+    p = tmp_path / "s.ini"
+    p.write_text("[Settings]\nvoice_follow=maybe\n")
+    assert SettingsStore(path=str(p)).get("scroll_mode") == "speed"

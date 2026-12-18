@@ -56,7 +56,7 @@ class Listener:
 
     def __init__(self, spec, on_transcript, on_utterance_end=None, on_error=None,
                  on_ready=None, source: str = DEFAULT_SOURCE, recognizer_factory=None,
-                 language: str = "", on_level=None) -> None:
+                 language: str = "", on_level=None, hotwords=()) -> None:
         self.spec = spec
         self.on_transcript = on_transcript
         self.on_utterance_end = on_utterance_end
@@ -64,7 +64,9 @@ class Listener:
         self.on_ready = on_ready
         self.on_level = on_level
         self.source = source
-        self._factory = recognizer_factory or (lambda: Recognizer(spec, language))
+        hotwords = tuple(hotwords)
+        self._factory = recognizer_factory or (
+            lambda: Recognizer(spec, language, hotwords=hotwords))
         self._recognizer = None
         self._pipeline = None
         self._lock = threading.Lock()

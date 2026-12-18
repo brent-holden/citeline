@@ -54,3 +54,77 @@ def test_jump_signal_moves_controller():
     w.prompt_view.render(Gtk.Snapshot(), 800, 600)
     w.prompt_view.emit("jump-requested", 0.5)
     assert w.controller.progress_fraction == pytest.approx(0.5)
+
+
+def test_in_window_prompter_follows_voice(tmp_path):
+    from teleprompter.settings import SettingsStore
+    settings = SettingsStore(path=str(tmp_path / "s.ini"))
+    settings.set("scroll_mode", "voice")
+    w = MainWindow(settings=settings, script=Script("one two three"))
+    w.session.voice._engine_check = lambda: "sherpa-onnx is not installed"
+    assert w.mic_button.get_active()
+    assert not w.speed_scale.get_sensitive()
+    w.start_playback()
+    assert not w.controller.is_playing           # voice mode never scrolls by time
+    assert w.status_label.get_visible()
+    assert "sherpa-onnx" in w.status_label.get_text()
+    assert w.wpm_label.get_text() == "Mic off"
+    w.mic_button.set_active(False)               # back to fixed speed
+    assert settings.get("scroll_mode") == "speed"
+    assert w.speed_scale.get_sensitive()
+
+
+def test_in_window_time_left(tmp_path):
+    from teleprompter.settings import SettingsStore
+    settings = SettingsStore(path=str(tmp_path / "s.ini"))
+    w = MainWindow(settings=settings, script=Script("word " * 140))
+    w._refresh_time()
+    assert w.time_label.get_text() == "1:00 left"
+
+
+def test_editor_restores_and_autosaves_the_draft():
+    from teleprompter import library
+    from tests.loop import pump_until
+    library.save_draft("my saved draft")
+    w = MainWindow()
+    assert w.editor_text() == "my saved draft"
+    w.editor_buffer.set_text("edited")
+    assert pump_until(lambda: library.load_draft() == "edited", timeout_ms=3000)
+    w.editor_buffer.set_text("again")
+    w.save_draft_now()                    # flush (app shutdown)
+    assert library.load_draft() == "again"
+
+
+def test_window_without_editor_keeps_the_draft():
+    from teleprompter import library
+    library.save_draft("keep me")
+    w = MainWindow(script=Script("one two"))
+    w.save_draft_now()
+    assert library.load_draft() == "keep me"
+
+
+def test_open_path_remembers_and_lists_recent(tmp_path):
+    from teleprompter import library
+    path = tmp_path / "talk.md"
+    path.write_text("hello from a file")
+    w = MainWindow()
+    assert w.open_path(str(path))
+    assert library.recent_files() == [str(path)]
+    assert w.controller.word_count == 4
+    w.refresh_recent()
+    rows = []
+    child = w.recent_list.get_first_child()
+    while child is not None:
+        rows.append(child)
+        child = child.get_next_sibling()
+    assert len(rows) == 1 and rows[0].get_title() == "talk.md"
+
+
+def test_open_path_unreadable_is_forgotten(tmp_path):
+    from teleprompter import library
+    bad = tmp_path / "bad.txt"
+    bad.write_bytes(b"\xff\xfe")
+    library.add_recent(str(bad))
+    w = MainWindow()
+    assert not w.open_path(str(bad))
+    assert library.recent_files() == []

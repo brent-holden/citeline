@@ -34,14 +34,19 @@ def drop_position(
     scale: int,
     width: float,
     height: float,
+    offset: float = 0.0,
 ) -> DropPosition:
     """Where to put a width x height (logical px) panel on a monitor.
 
-    Centred horizontally on the monitor, its top edge flush with the bottom
-    of the top bar (the work area's top); hidden, it sits just above that
-    line. Inputs are GDK logical pixels; the result is X11 device pixels.
+    Centred horizontally on the monitor (shifted by `offset` logical px, e.g.
+    to sit under an off-centre webcam, but never off the monitor), its top
+    edge flush with the bottom of the top bar (the work area's top); hidden,
+    it sits just above that line. Inputs are GDK logical pixels; the result
+    is X11 device pixels.
     """
-    x = (monitor_x + (monitor_width - width) / 2) * scale
+    left = monitor_x + (monitor_width - width) / 2 + offset
+    left = max(monitor_x, min(left, monitor_x + monitor_width - width))
+    x = left * scale
     shown_y = workarea_top * scale
     return DropPosition(
         x=round(x), shown_y=round(shown_y), hidden_y=round(shown_y - height * scale)

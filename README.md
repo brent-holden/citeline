@@ -113,14 +113,14 @@ built and maintained: [docs/copr.md](docs/copr.md).
 ### Fedora (RPM from the release)
 
 ```bash
-sudo dnf install https://github.com/brent-holden/teleprompter/releases/latest/download/teleprompter-0.5.0-1.fc45.noarch.rpm
+sudo dnf install https://github.com/brent-holden/teleprompter/releases/latest/download/teleprompter-0.5.1-1.fc45.noarch.rpm
 python3 -m pip install --user sherpa-onnx   # for voice follow (not packaged in Fedora)
 ```
 
 ### Ubuntu/Debian (.deb)
 
 ```bash
-sudo apt install ./teleprompter_0.5.0-1_all.deb
+sudo apt install ./teleprompter_0.5.1-1_all.deb
 python3 -m pip install --user --break-system-packages sherpa-onnx   # for voice follow
 ```
 
@@ -149,7 +149,7 @@ flatpak install --user teleprompter io.github.brent_holden.Teleprompter
 The repository is signed with the key in
 [`packaging/flatpak/teleprompter-repo.gpg`](packaging/flatpak/teleprompter-repo.gpg).
 Each [release](https://github.com/brent-holden/teleprompter/releases) also
-has a single-file bundle (`flatpak install --user teleprompter-0.5.0.flatpak`),
+has a single-file bundle (`flatpak install --user teleprompter-0.5.1.flatpak`),
 which doesn't update itself.
 
 The Flatpak bundles the speech recogniser (x86_64) and has microphone access
@@ -483,7 +483,7 @@ To release: bump `version` in `pyproject.toml`, `Version` and `%changelog` in
 once on Flathub, `tag`/`commit` in the Flathub manifest), then:
 
 ```bash
-git tag v0.5.0 && git push origin v0.5.0
+git tag v0.5.1 && git push origin v0.5.1
 ```
 
 ## Roadmap

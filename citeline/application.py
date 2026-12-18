@@ -13,6 +13,7 @@ from citeline.settings import SettingsStore  # noqa: E402
 from citeline.window import MainWindow  # noqa: E402
 
 APP_ID = "io.github.brent_holden.Citeline"
+QUIT_ACCEL = "<Control>q"
 TRAY_ICON = f"{APP_ID}-symbolic"
 SCROLL_WPM_STEP = 10
 
@@ -91,8 +92,12 @@ class Application(Adw.Application):
         if self.settings is None:
             self.settings = SettingsStore()
         self._add_actions()
-        if self.use_tray and tray_host_available():
-            self._start_tray()
+        if self.use_tray:
+            # Keep running with no windows open, tray or not: the drop-down,
+            # system-wide shortcuts and phone remote work without the editor.
+            self.hold()
+            if tray_host_available():
+                self._start_tray()
         self._sync_remote()
         self._update_global_shortcuts()
         if self.use_tray:
@@ -139,9 +144,27 @@ class Application(Adw.Application):
     def _ensure_editor(self) -> MainWindow:
         if self.editor is None:
             self.editor = MainWindow(application=self, settings=self.settings)
-            # With a tray icon, closing the editor keeps the app running.
-            self.editor.set_hide_on_close(self.tray is not None)
+            # Closing the editor hides it; the app keeps running (tray or not).
+            # Quit is in the tray menu and the editor's main menu (Ctrl+Q).
+            self.editor.set_hide_on_close(self.use_tray)
+            if self.use_tray:
+                self.editor.connect("close-request", self._on_editor_closed)
         return self.editor
+
+    def _on_editor_closed(self, _editor) -> bool:
+        if self.tray is None:
+            self._hint_still_running_once()
+        return False  # let it hide
+
+    def _hint_still_running_once(self) -> None:
+        """No tray icon to show it's running: say so the first time the editor closes."""
+        if self.settings.get("running_hint_shown"):
+            return
+        note = Gio.Notification.new(_("Citeline is still running"))
+        note.set_body(_("Open Citeline again for the editor, or choose Quit from its main menu."))
+        self.send_notification("still-running", note)
+        self.settings.set("running_hint_shown", True)
+        self.settings.save()
 
     # --- prompter ------------------------------------------------------------------
 
@@ -265,6 +288,10 @@ class Application(Adw.Application):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", lambda _a, _p, fn=handlers[name]: fn(self._ensure_dropdown()))
             self.add_action(action)
+        quit_action = Gio.SimpleAction.new("quit", None)  # the editor's main menu, Ctrl+Q
+        quit_action.connect("activate", lambda *_: self.quit())
+        self.add_action(quit_action)
+        self.set_accels_for_action("app.quit", [QUIT_ACCEL])
 
     @staticmethod
     def _play_pause(dropdown) -> None:
@@ -357,8 +384,6 @@ class Application(Adw.Application):
             )
         except GLib.Error:
             self.tray = None
-            return
-        self.hold()  # keep running with no windows open
 
     def on_tray_menu(self, item_id: int) -> None:
         if item_id == MENU_SHOW:

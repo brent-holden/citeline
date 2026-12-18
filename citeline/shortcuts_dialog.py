@@ -26,6 +26,7 @@ EDITOR = (
     (N_("Settings"), SETTINGS_ACCEL),
     (N_("Keyboard shortcuts"), SHORTCUTS_ACCEL),
     (N_("Main menu"), MENU_ACCEL),
+    (N_("Quit (closing the window keeps Citeline running)"), "<Control>q"),
 )
 PROMPTER = (
     (N_("Play / pause (with voice follow: start / stop listening)"), "space"),

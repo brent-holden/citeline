@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Citeline 0.7.0\n"
 "Report-Msgid-Bugs-To: https://github.com/brent-holden/citeline/issues\n"
-"POT-Creation-Date: 2026-12-18 14:59-0500\n"
+"POT-Creation-Date: 2026-12-18 15:52-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -46,48 +46,56 @@ msgid ""
 "authors gave it; see its folder in {folder}."
 msgstr ""
 
-#: citeline/application.py:118
+#: citeline/application.py:123
 msgid "Citeline is in the tray"
 msgstr ""
 
-#: citeline/application.py:119
+#: citeline/application.py:124
 msgid ""
 "Click the tray icon to show the prompter, or open it again for the editor."
 msgstr ""
 
-#: citeline/application.py:340 citeline/application.py:407
+#: citeline/application.py:163
+msgid "Citeline is still running"
+msgstr ""
+
+#: citeline/application.py:164
+msgid "Open Citeline again for the editor, or choose Quit from its main menu."
+msgstr ""
+
+#: citeline/application.py:367 citeline/application.py:432
 msgid "Show Prompter"
 msgstr ""
 
-#: citeline/application.py:341 citeline/application.py:408
+#: citeline/application.py:368 citeline/application.py:433
 msgid "Play"
 msgstr ""
 
-#: citeline/application.py:343
+#: citeline/application.py:370
 msgid "Edit Script…"
 msgstr ""
 
-#: citeline/application.py:344
+#: citeline/application.py:371
 msgid "Open Script…"
 msgstr ""
 
-#: citeline/application.py:345
+#: citeline/application.py:372
 msgid "Settings…"
 msgstr ""
 
-#: citeline/application.py:347
+#: citeline/application.py:374
 msgid "About"
 msgstr ""
 
-#: citeline/application.py:348
+#: citeline/application.py:375
 msgid "Quit"
 msgstr ""
 
-#: citeline/application.py:407
+#: citeline/application.py:432
 msgid "Hide Prompter"
 msgstr ""
 
-#: citeline/application.py:408
+#: citeline/application.py:433
 msgid "Pause"
 msgstr ""
 
@@ -136,7 +144,7 @@ msgstr ""
 msgid "Downloading the {model} speech model ({size} MB)… {progress}"
 msgstr ""
 
-#: citeline/dropdown.py:193 citeline/window.py:488
+#: citeline/dropdown.py:193 citeline/window.py:493
 msgid "Play/Pause (Space)"
 msgstr ""
 
@@ -156,7 +164,7 @@ msgstr ""
 msgid "Hide (Esc)"
 msgstr ""
 
-#: citeline/dropdown.py:204 citeline/window.py:496
+#: citeline/dropdown.py:204 citeline/window.py:501
 msgid "Follow my words (V)"
 msgstr ""
 
@@ -365,7 +373,7 @@ msgstr ""
 msgid "{file}: {reason}"
 msgstr ""
 
-#: citeline/script.py:24 citeline/window.py:584
+#: citeline/script.py:24 citeline/window.py:589
 msgid "Untitled"
 msgstr ""
 
@@ -463,7 +471,7 @@ msgstr ""
 msgid "Text color"
 msgstr ""
 
-#: citeline/settings_dialog.py:124 citeline/shortcuts_dialog.py:63
+#: citeline/settings_dialog.py:124 citeline/shortcuts_dialog.py:64
 msgid "Prompter"
 msgstr ""
 
@@ -541,7 +549,7 @@ msgstr ""
 msgid "Default speed (words per minute)"
 msgstr ""
 
-#: citeline/settings_dialog.py:209 citeline/window.py:287
+#: citeline/settings_dialog.py:209 citeline/window.py:292
 msgid "Scrolling"
 msgstr ""
 
@@ -886,35 +894,39 @@ msgstr ""
 msgid "Main menu"
 msgstr ""
 
-#: citeline/shortcuts_dialog.py:31
-msgid "Play / pause (with voice follow: start / stop listening)"
+#: citeline/shortcuts_dialog.py:29
+msgid "Quit (closing the window keeps Citeline running)"
 msgstr ""
 
 #: citeline/shortcuts_dialog.py:32
-msgid "Voice follow on / off"
+msgid "Play / pause (with voice follow: start / stop listening)"
 msgstr ""
 
 #: citeline/shortcuts_dialog.py:33
-msgid "Faster / slower (±10 wpm)"
+msgid "Voice follow on / off"
 msgstr ""
 
 #: citeline/shortcuts_dialog.py:34
-msgid "Next / previous section"
+msgid "Faster / slower (±10 wpm)"
 msgstr ""
 
 #: citeline/shortcuts_dialog.py:35
-msgid "Toggle fullscreen (in the editor window)"
+msgid "Next / previous section"
 msgstr ""
 
 #: citeline/shortcuts_dialog.py:36
+msgid "Toggle fullscreen (in the editor window)"
+msgstr ""
+
+#: citeline/shortcuts_dialog.py:37
 msgid "Leave fullscreen / slide the drop-down away"
 msgstr ""
 
-#: citeline/shortcuts_dialog.py:62
+#: citeline/shortcuts_dialog.py:63
 msgid "Editor"
 msgstr ""
 
-#: citeline/shortcuts_dialog.py:65
+#: citeline/shortcuts_dialog.py:66
 msgid "System-wide"
 msgstr ""
 
@@ -1046,50 +1058,54 @@ msgstr ""
 msgid "_About Citeline"
 msgstr ""
 
-#: citeline/window.py:139
+#: citeline/window.py:140
+msgid "_Quit"
+msgstr ""
+
+#: citeline/window.py:144
 msgid "Main Menu"
 msgstr ""
 
-#: citeline/window.py:143
+#: citeline/window.py:148
 msgid "Toggle fullscreen (F)"
 msgstr ""
 
-#: citeline/window.py:216
+#: citeline/window.py:221
 msgid "Paste your script here, then press Start (or Ctrl+Enter)."
 msgstr ""
 
-#: citeline/window.py:243
+#: citeline/window.py:248
 msgid "Reading speed — changes apply live while reading"
 msgstr ""
 
-#: citeline/window.py:251
+#: citeline/window.py:256
 msgid "Start"
 msgstr ""
 
-#: citeline/window.py:261
+#: citeline/window.py:266
 msgid "Scroll at the speed set here"
 msgstr ""
 
-#: citeline/window.py:262
+#: citeline/window.py:267
 msgid "Scroll at this speed, but only while you're talking"
 msgstr ""
 
-#: citeline/window.py:263
+#: citeline/window.py:268
 msgid "Follow the words you say and highlight them"
 msgstr ""
 
-#: citeline/window.py:280
+#: citeline/window.py:285
 msgid "Speed"
 msgstr ""
 
-#: citeline/window.py:375
+#: citeline/window.py:380
 msgid "No recent scripts"
 msgstr ""
 
-#: citeline/window.py:503
+#: citeline/window.py:508
 msgid "Flip horizontally (mirror rigs)"
 msgstr ""
 
-#: citeline/window.py:508
+#: citeline/window.py:513
 msgid "Flip vertically (mirror rigs)"
 msgstr ""

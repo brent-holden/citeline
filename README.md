@@ -37,8 +37,12 @@ distribution.
   It **starts in the tray** (just the icon; launch it again, or choose Edit
   Script, for the editor) and **starts at login** — turn that off in
   *Settings → Behavior → Start at login* (asked through the desktop's
-  Background portal, so it works in the Flatpak). Without a tray host
-  (GNOME without the AppIndicator extension) it opens the editor instead.
+  Background portal, so it works in the Flatpak). The tray is optional:
+  without a tray host (GNOME without the AppIndicator extension) it opens
+  the editor instead, and closing the editor still leaves it running — the
+  drop-down, system-wide shortcuts and phone remote keep working, and
+  launching it again brings the editor back. Quit from the editor's main
+  menu (Ctrl+Q).
 - **System-wide shortcuts**: control the drop-down while another app — your
   video call — has focus: Ctrl+Alt+P show/hide, Ctrl+Alt+Space play/pause,
   Ctrl+Alt+Up/Down speed, Ctrl+Alt+Home back to start, Ctrl+Alt+V voice
@@ -95,7 +99,8 @@ distribution.
   text back next time; the 🕘 button lists **recently opened scripts**
 - **Main menu** (☰ in the editor's header bar, or F10): *Settings*
   (Ctrl+,), *Keyboard Shortcuts* (Ctrl+?) — a list of every key below,
-  including the system-wide ones — and *About Citeline*
+  including the system-wide ones — *About Citeline* and *Quit* (Ctrl+Q;
+  closing the editor leaves Citeline running)
 - **Phone remote** (off by default): control the prompter from a phone or
   tablet browser on the same network — play/pause, speed, jump, show/hide —
   and send it a new script (*Director mode*). See [Phone remote](#phone-remote).
@@ -112,7 +117,9 @@ sudo dnf install gnome-shell-extension-appindicator
 gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com
 ```
 
-Without a tray, Citeline still works: closing the editor window quits it.
+Without a tray, Citeline still works: it opens the editor when started, and
+closing the editor hides it rather than quitting (launch Citeline again to
+bring it back; *Quit* in its main menu, or Ctrl+Q, ends it).
 
 GNOME on Wayland doesn't let apps place their own windows or keep them on top,
 so Citeline runs through XWayland (automatic; it needs `DISPLAY`, which
@@ -439,6 +446,7 @@ instead of `--add-rich-rule` (firewalld), or
 | Ctrl+, (editor)        | Settings                      | Settings                      |
 | Ctrl+? (editor)        | Keyboard Shortcuts dialog     | Keyboard Shortcuts dialog     |
 | F10 (editor)           | Main menu                     | Main menu                     |
+| Ctrl+Q (editor)        | Quit (closing the window keeps Citeline running) | Quit |
 | Tray: left-click       | Show / hide                   | —                             |
 | Tray: scroll           | Speed ±10 wpm                 | —                             |
 | Ctrl+Alt+P (system-wide)     | Show / hide             | —                             |
@@ -519,7 +527,7 @@ or the tray menu (saved in `~/.config/citeline/settings.ini`):
 
 | Problem | Fix |
 |---|---|
-| No tray icon on GNOME, and closing the editor quits | Install and enable the AppIndicator extension ([above](#requirements-on-gnome)). |
+| No tray icon on GNOME | Install and enable the AppIndicator extension ([above](#requirements-on-gnome)). Citeline works without it: launch it again to bring back the editor, and quit from the editor's main menu. |
 | The phone can't open the remote's link (it times out) | The firewall is blocking it: *Settings → Phone remote* shows the command that opens the port to your network ([Firewall](#firewall)). |
 | Voice follow doesn't move | Check the mic meter in the prompter's top-right corner. If it's flat, pick your microphone in *Settings → Voice follow → Microphone* and use **Test**; if it moves but the text doesn't follow, check *Language*. `~/.cache/citeline/voice.log` says which mic and model were used. |
 | The system-wide shortcuts do nothing | Set them up in *Settings → Behavior → System-wide shortcuts → Set Up…*; without the GlobalShortcuts portal, bind the [command-line flags](#keyboard-and-mouse) instead. |

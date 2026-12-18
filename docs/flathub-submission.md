@@ -17,8 +17,8 @@ it onto Flathub as well. The submission manifest is
 > how the Flatpak is published.
 
 
-> **Status (0.7.0):** steps 1–3 are done — the repository is public,
-> v0.7.0 is tagged and released, and the manifest is pinned to it (a local
+> **Status (0.7.1):** steps 1–3 are done — the repository is public,
+> v0.7.1 is tagged and released, and the manifest is pinned to it (a local
 > `flatpak-builder` run of it from the tag succeeds). Next is step 4, then
 > the submission itself, which the maintainer makes personally.
 

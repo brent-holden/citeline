@@ -1,29 +1,32 @@
 #!/usr/bin/env bash
 # Turns a flatpak-builder repo (from packaging/build-flatpak.sh) into a
-# signed Flatpak repository website, ready for GitHub Pages:
+# signed Flatpak repository website and, with --push, publishes it on
+# GitHub Pages (https://brent-holden.github.io/citeline/):
 #
-#   dist/pages/repo/                                     signed OSTree repo
-#   dist/pages/citeline.flatpakrepo                  adds the repo as a remote
+#   dist/pages/repo/                                        signed OSTree repo
+#   dist/pages/citeline.flatpakrepo                         adds the repo as a remote
 #   dist/pages/io.github.brent_holden.Citeline.flatpakref   one-step install
-#   dist/pages/index.html                                install instructions
+#   dist/pages/index.html                                   install instructions
 #
-# The Flatpak repo workflow (.github/workflows/flatpak-repo.yml) runs this on
-# each v* tag and deploys dist/pages. Locally:
+#   packaging/build-flatpak.sh                  first (fills dist/flatpak-repo)
+#   packaging/publish-flatpak-repo.sh --push    sign, then force-push gh-pages
 #
-#   packaging/build-flatpak.sh
-#   GNUPGHOME=/path/to/gnupg packaging/publish-flatpak-repo.sh
+# Releases are made locally (GitHub Actions is off). Pages serves the
+# gh-pages branch, which is a single orphan commit replaced on every push so
+# old builds don't pile up in git.
 #
-# Env: GNUPGHOME   keyring holding the repo's secret signing key (required)
+# Env: GNUPGHOME   keyring holding the repo's secret signing key (default:
+#                  ~/.local/share/citeline-release/gnupg, a dedicated
+#                  passphrase-less key)
 #      BASE_URL    where the site is served (default: the GitHub Pages URL)
 #      SRC_REPO    flatpak-builder repo (default: dist/flatpak-repo)
 #      OUT         output directory (default: dist/pages)
 #
 # The repo is regenerated from scratch on every run and holds one commit per
-# ref: GitHub Pages deploys replace the whole site, and keeping history would
-# mean mirroring the live repo first. Updating still works — clients only
-# check that the new commit is signed and newer, and objects are
-# content-addressed, so `flatpak update` downloads only changed files (there
-# are just no static deltas from older versions).
+# ref. Updating still works — clients only check that the new commit is
+# signed and newer, and objects are content-addressed, so `flatpak update`
+# downloads only changed files (there are just no static deltas from older
+# versions).
 #
 # The signing key must match the committed public key
 # (packaging/flatpak/citeline-repo.gpg): that is what users' remotes trust.
@@ -40,7 +43,9 @@ HOMEPAGE=https://github.com/brent-holden/citeline
 SUMMARY="Scroll a script at your reading speed"
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)
 
-: "${GNUPGHOME:?set GNUPGHOME to the keyring with the repo signing key}"
+PUSH=0
+[ "${1:-}" = "--push" ] && PUSH=1
+export GNUPGHOME=${GNUPGHOME:-$HOME/.local/share/citeline-release/gnupg}
 KEY=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')
 [ -n "$KEY" ] || { echo "no secret key in $GNUPGHOME" >&2; exit 1; }
 if ! gpg --show-keys --with-colons "$PUBKEY" | grep -q "^fpr:.*:$KEY:"; then
@@ -113,5 +118,20 @@ The repository is signed with <a href="citeline-repo.gpg">this key</a>
 <p>See the <a href="$HOMEPAGE">README</a> for features and usage.</p>
 </html>
 EOF
+touch "$OUT/.nojekyll"   # serve files as they are (Jekyll would hide some)
 du -sh "$OUT"
-echo "Ready to publish at $BASE_URL/"
+if [ "$PUSH" = 0 ]; then
+    echo "Built $OUT; run with --push to publish it at $BASE_URL/"
+    exit 0
+fi
+
+echo "==> Pushing gh-pages"
+ORIGIN=$(git remote get-url origin)
+git -C "$OUT" init --quiet -b gh-pages
+git -C "$OUT" config user.name "$(git config user.name)"
+git -C "$OUT" config user.email "$(git config user.email)"
+git -C "$OUT" add -A
+git -C "$OUT" commit --quiet -m "Flatpak repository: Citeline $VERSION"
+git -C "$OUT" push --quiet --force "$ORIGIN" gh-pages
+rm -rf "$OUT/.git"
+echo "Published Citeline $VERSION at $BASE_URL/"

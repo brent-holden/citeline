@@ -32,11 +32,9 @@ for pkg in "${PACKAGES[@]}"; do
     citeline)
         version=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)
         echo "==> citeline $version"
-        tar --exclude=./dist --exclude=./.git --exclude=./.pytest_cache \
-            --exclude=./.claude --exclude=__pycache__ --exclude="*.pyc" \
-            --exclude="*.egg-info" \
-            --transform "s,^\.,citeline-$version," \
-            -czf "$TOP/SOURCES/citeline-$version.tar.gz" .
+        # Only what git tracks (at HEAD): never .git, build output or local files
+        git archive --format=tar.gz --prefix="citeline-$version/" \
+            -o "$TOP/SOURCES/citeline-$version.tar.gz" HEAD
         srpm packaging/citeline.spec
         ;;
     python3-sherpa-onnx)

@@ -552,17 +552,21 @@ One script per format in [`packaging/`](packaging/), output in `dist/`:
 
 | Format  | Command                         | Needs                                          |
 |---------|---------------------------------|------------------------------------------------|
-| RPM     | `packaging/build-rpm.sh`        | `rpm-build python3-pytest gobject-introspection` |
+| RPM     | `packaging/build-rpm.sh`        | `mock` (clean Fedora chroot; `--local` uses rpmbuild here) |
 | deb     | `packaging/build-deb.sh`        | podman or docker (builds in `ubuntu:26.04`)    |
 | Flatpak | `packaging/build-flatpak.sh`    | `flatpak-builder` (fetches GNOME 51 SDK)       |
 | COPR SRPMs | `packaging/build-copr-srpms.sh` | `rpm-build curl` (citeline + python3-sherpa-onnx, into `dist/srpm/`) |
 
-Each build runs the test suite. Add `--install` to the Flatpak script to
-install the bundle for your user.
+Each build runs the test suite, and builds from the committed tree
+(`git archive HEAD`), so commit first. Add `--install` to the Flatpak script
+to install the bundle for your user.
 
 `packaging/publish-flatpak-repo.sh` turns the Flatpak build into the signed
 repository site (OSTree repo, `.flatpakrepo`, `.flatpakref`, `index.html` in
-`dist/pages`); it needs `GNUPGHOME` pointing at the signing key. The repo is
+`dist/pages`) and, with `--push`, force-pushes it to the `gh-pages` branch
+that GitHub Pages serves. It signs with the dedicated key in
+`~/.local/share/citeline-release/gnupg` (or `GNUPGHOME`), whose public half
+is `packaging/flatpak/citeline-repo.gpg`. The repo is
 regenerated from scratch for every release — a single commit per ref — which
 updates fine (objects are content-addressed, so `flatpak update` only
 downloads changed files) and avoids carrying history between Pages
@@ -572,31 +576,25 @@ deployments.
 manifest (built from a git tag instead of the checkout); see
 [`docs/flathub-submission.md`](docs/flathub-submission.md).
 
-### CI and releases
+### Releases
 
-GitHub Actions ([`.github/workflows/`](.github/workflows/)):
+Releases are made locally; the GitHub Actions workflows in
+[`.github/workflows/`](.github/workflows/) are kept for reference but
+disabled. Run the suite with `scripts/test.sh` before releasing.
 
-- **CI** (every branch push and PR): the full suite on Fedora 45 under Xvfb,
-  with sherpa-onnx and small (cached) English, Russian, Chinese and Japanese
-  models installed, covering every recogniser type — the job fails
-  if any test is skipped — plus desktop/appstream
-  validation, then builds all three packages.
-- **Release** (pushing a `v*` tag): builds all three packages and attaches
-  them to a GitHub release.
-- **COPR** (pushing a `v*` tag): asks COPR to build the tag into
-  `brent-holden/citeline` (needs the `COPR_CONFIG` secret, else skipped;
-  see [docs/copr.md](docs/copr.md)).
-- **Flatpak repo** (pushing a `v*` tag, or run by hand): builds the Flatpak,
-  signs it into an OSTree repository with the `FLATPAK_GPG_PRIVATE_KEY`
-  secret and deploys it to GitHub Pages (Pages source: *GitHub Actions*).
-
-To release: bump `version` in `pyproject.toml`, `Version` and `%changelog` in
-`packaging/citeline.spec`, and the `<release>` in the metainfo (and,
-once on Flathub, `tag`/`commit` in the Flathub manifest), then:
+To release: bump `version` in `pyproject.toml` and `citeline/__init__.py`,
+`Version` and `%changelog` in `packaging/citeline.spec`, the `<release>` in
+the metainfo, the version in the README's install commands (and review the
+rest of the README), and `tag`/`commit` in the Flathub manifest once the tag
+exists. Commit and push main, write the release notes, then:
 
 ```bash
-git tag v0.7.0 && git push origin v0.7.0
+packaging/release.sh notes.md
 ```
+
+It builds the RPM, deb and Flatpak at idle priority, tags the version,
+creates the GitHub release with the packages and `SHA256SUMS`, and publishes
+the Flatpak repository to Pages.
 
 ## Roadmap
 

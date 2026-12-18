@@ -940,3 +940,67 @@ def test_switching_shortcuts_on_in_settings_sets_them_up(settings, fake_shortcut
         assert fake_shortcuts.made[-1].setup_at_start is True  # the user asked: show the dialog
         yield 10
     run_app(settings, steps)
+
+
+# --- About ----------------------------------------------------------------------------------
+
+def test_tray_menu_has_about_before_quit(settings, monkeypatch):
+    import teleprompter.tray as tray
+    from teleprompter.application import MENU_ABOUT, MENU_QUIT
+    made = []
+
+    class CapturingTray:
+        def __init__(self, app_id, title, icon, menu, **kwargs):
+            self.menu = menu
+            made.append(self)
+
+        def update_menu(self):
+            pass
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(tray, "Tray", CapturingTray)
+
+    def steps(app):
+        app._start_tray()
+        ids = [i.id for i in made[0].menu.items]
+        labels = {i.id: i.label for i in made[0].menu.items}
+        assert labels[MENU_ABOUT] == "About"
+        assert ids.index(MENU_ABOUT) == ids.index(MENU_QUIT) - 1  # About, then Quit (as in Airway)
+        yield 10
+
+    run_app(settings, steps)
+
+
+def test_tray_about_opens_over_the_editor_or_alone(settings, monkeypatch):
+    from teleprompter.application import MENU_ABOUT
+    shown = []
+    monkeypatch.setattr(Application, "about_presenter",
+                        staticmethod(lambda parent: shown.append(parent) or "dialog"))
+
+    def steps(app):
+        app.editor.present()
+        yield 50
+        app.on_tray_menu(MENU_ABOUT)
+        assert shown == [app.editor] and app.about == "dialog"
+        app.editor.set_visible(False)
+        app.on_tray_menu(MENU_ABOUT)
+        assert shown[-1] is None  # editor hidden: a window of its own
+        yield 10
+
+    run_app(settings, steps)
+
+
+def test_about_dialog_really_opens(settings):
+    from gi.repository import Adw
+
+    def steps(app):
+        about = app.show_about()
+        assert isinstance(about, Adw.AboutDialog)
+        yield 200
+        assert about.get_root() is not None  # presented
+        about.close()
+        yield 50
+
+    run_app(settings, steps)

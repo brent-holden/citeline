@@ -59,6 +59,23 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.5.0" date="2026-12-17">
+      <description>
+        <p>Choose how the script moves: at a fixed speed, only while you talk,
+        or following the words you say, in the drop-down or the fullscreen
+        prompter. Other additions:</p>
+        <ul>
+          <li>Time left and your speaking pace</li>
+          <li>Move the drop-down under your camera, or pick its monitor</li>
+          <li>Markdown formatting, stage cues and section jumping</li>
+          <li>Open speaker notes from PowerPoint and Impress, and Word, Writer and PDF documents</li>
+          <li>System-wide keyboard shortcuts</li>
+          <li>Control it from your phone's browser (off by default)</li>
+          <li>The editor remembers your text and recent scripts</li>
+          <li>Better recognition of names and jargon from your script</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.4.1" date="2026-12-17">
       <description>
         <p>Voice follow is now one click from the editor. The microphone is

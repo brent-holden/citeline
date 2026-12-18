@@ -16,14 +16,14 @@ it onto Flathub as well. The submission manifest is
    `<developer>`, release notes):
 
    ```bash
-   git tag v0.4.1 && git push origin v0.4.1
+   git tag v0.5.0 && git push origin v0.5.0
    ```
 
 3. **Pin the manifest to it.** In the Flathub manifest set `tag:` to the tag
    and `commit:` to the commit it points to:
 
    ```bash
-   git rev-parse 'v0.4.1^{commit}'
+   git rev-parse 'v0.5.0^{commit}'
    ```
 
    Do this for every later release too (on Flathub that becomes a PR to

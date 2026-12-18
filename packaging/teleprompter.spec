@@ -1,7 +1,7 @@
 %global app_id io.github.brent_holden.Teleprompter
 
 Name:           teleprompter
-Version:        0.4.1
+Version:        0.5.0
 Release:        1%{?dist}
 Summary:        Scroll a script at your reading speed
 
@@ -87,6 +87,21 @@ appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/%{app_id}.meta
 %{_datadir}/icons/hicolor/symbolic/apps/%{app_id}-symbolic.svg
 
 %changelog
+* Thu Dec 17 2026 Brent Holden - 0.5.0-1
+- Three scroll modes: fixed speed, only while you talk, or follow your words
+- Time left and speaking pace in the prompter
+- Move the drop-down sideways under your camera; choose its monitor
+- Voice follow in the in-window/fullscreen prompter too
+- The script's rare words are boosted as recognition hotwords
+- Markdown scripts: bold, italic, headings, bullets, [cue] chips, sections
+  with PageUp/PageDown
+- Open PowerPoint/Impress speaker notes, Word/Writer documents and PDFs
+- System-wide shortcuts (GlobalShortcuts portal) and CLI control
+- Phone remote / Director mode (off by default, token-protected, LAN)
+- Editor autosave and recent scripts
+- Microphone: system default by default; every input listed
+- Fixes: fullscreen, CJK scroll speed, stray "[" hiding text, safer importers
+
 * Thu Dec 17 2026 Brent Holden - 0.4.1-1
 - Voice follow is one click: a Follow my voice toggle next to Start
 - Automatic microphone (new default): skips S/PDIF/HDMI inputs, and while

@@ -80,10 +80,27 @@ recommended.
 
 ### Flatpak
 
+Install from Teleprompter's Flatpak repository (x86_64; the GNOME runtime
+comes from Flathub, which is added automatically if needed) and get updates
+through `flatpak update` or GNOME Software:
+
 ```bash
-flatpak install --user teleprompter-0.4.1.flatpak
+flatpak install --user https://brent-holden.github.io/teleprompter/io.github.brent_holden.Teleprompter.flatpakref
 flatpak run io.github.brent_holden.Teleprompter
 ```
+
+Or add the repository as a remote first:
+
+```bash
+flatpak remote-add --user --if-not-exists teleprompter https://brent-holden.github.io/teleprompter/teleprompter.flatpakrepo
+flatpak install --user teleprompter io.github.brent_holden.Teleprompter
+```
+
+The repository is signed with the key in
+[`packaging/flatpak/teleprompter-repo.gpg`](packaging/flatpak/teleprompter-repo.gpg).
+Each [release](https://github.com/brent-holden/teleprompter/releases) also
+has a single-file bundle (`flatpak install --user teleprompter-0.4.1.flatpak`),
+which doesn't update itself.
 
 The Flatpak bundles the speech recogniser (x86_64) and has microphone access
 (`--socket=pulseaudio` — Flatpak has no microphone portal yet) and network
@@ -243,6 +260,18 @@ One script per format in [`packaging/`](packaging/), output in `dist/`:
 Each build runs the test suite. Add `--install` to the Flatpak script to
 install the bundle for your user.
 
+`packaging/publish-flatpak-repo.sh` turns the Flatpak build into the signed
+repository site (OSTree repo, `.flatpakrepo`, `.flatpakref`, `index.html` in
+`dist/pages`); it needs `GNUPGHOME` pointing at the signing key. The repo is
+regenerated from scratch for every release — a single commit per ref — which
+updates fine (objects are content-addressed, so `flatpak update` only
+downloads changed files) and avoids carrying history between Pages
+deployments.
+
+[`packaging/flathub/`](packaging/flathub/) holds the Flathub submission
+manifest (built from a git tag instead of the checkout); see
+[`docs/flathub-submission.md`](docs/flathub-submission.md).
+
 ### CI and releases
 
 GitHub Actions ([`.github/workflows/`](.github/workflows/)):
@@ -254,9 +283,13 @@ GitHub Actions ([`.github/workflows/`](.github/workflows/)):
   validation, then builds all three packages.
 - **Release** (pushing a `v*` tag): builds all three packages and attaches
   them to a GitHub release.
+- **Flatpak repo** (pushing a `v*` tag, or run by hand): builds the Flatpak,
+  signs it into an OSTree repository with the `FLATPAK_GPG_PRIVATE_KEY`
+  secret and deploys it to GitHub Pages (Pages source: *GitHub Actions*).
 
 To release: bump `version` in `pyproject.toml`, `Version` and `%changelog` in
-`packaging/teleprompter.spec`, and the `<release>` in the metainfo, then:
+`packaging/teleprompter.spec`, and the `<release>` in the metainfo (and,
+once on Flathub, `tag`/`commit` in the Flathub manifest), then:
 
 ```bash
 git tag v0.4.1 && git push origin v0.4.1

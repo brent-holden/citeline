@@ -171,9 +171,14 @@ class Tray:
         self.on_menu = on_menu
         self.on_scroll = on_scroll
         self.registered = False
-        self.bus_name = f"org.kde.StatusNotifierItem-{os.getpid()}-1"
-
         self._conn = connection or Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        # The spec suggests org.kde.StatusNotifierItem-<pid>-<n>, but inside Flatpak
+        # every app's pid is 2, so two sandboxed tray apps would ask for the same
+        # name and the second would silently get no icon. The connection's unique
+        # name (":1.234") can't collide.
+        unique = (self._conn.get_unique_name() or ":0").lstrip(":").replace(".", "_")
+        self.bus_name = f"org.kde.StatusNotifierItem-{os.getpid()}-{unique}"
+
         sni = Gio.DBusNodeInfo.new_for_xml(SNI_XML).interfaces[0]
         dbusmenu = Gio.DBusNodeInfo.new_for_xml(MENU_XML).interfaces[0]
         self._reg_ids = [

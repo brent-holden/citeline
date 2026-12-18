@@ -26,7 +26,9 @@ DEFAULTS: dict = {
     # How the script moves: "speed" (fixed wpm), "activated" (only while you talk),
     # "voice" (follow your words); see session.py
     "scroll_mode": "speed",
-    "show_time": True,          # time left / pace in the prompter
+    "show_time": True,
+    "start_at_login": True,     # autostart (in the tray) via the Background portal
+    "tray_hint_shown": False,   # told the user once that it started in the tray          # time left / pace in the prompter
     "voice_language": "en",     # BCP-47 code; see speech/model.py LANGUAGES
     "voice_model": "",          # model id; "" = the recommended one for the language
     # PulseAudio/PipeWire source name of the microphone; "" = system default

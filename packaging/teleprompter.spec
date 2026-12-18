@@ -1,7 +1,7 @@
 %global app_id io.github.brent_holden.Teleprompter
 
 Name:           teleprompter
-Version:        0.5.0
+Version:        0.5.1
 Release:        1%{?dist}
 Summary:        Scroll a script at your reading speed
 
@@ -87,6 +87,11 @@ appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/%{app_id}.meta
 %{_datadir}/icons/hicolor/symbolic/apps/%{app_id}-symbolic.svg
 
 %changelog
+* Fri Dec 18 2026 Brent Holden - 0.5.1-1
+- Fix the missing tray icon in the Flatpak when another sandboxed app has one
+- Starts in the tray, and at login (Settings → Start at login)
+- The phone remote refuses deeply nested JSON instead of crashing
+
 * Thu Dec 17 2026 Brent Holden - 0.5.0-1
 - Three scroll modes: fixed speed, only while you talk, or follow your words
 - Time left and speaking pace in the prompter

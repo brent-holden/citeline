@@ -51,11 +51,18 @@ def tray_host_available(connection=None) -> bool:
         return False
 
 
+def _request_autostart(enabled: bool) -> None:
+    from teleprompter.autostart import request_autostart
+    request_autostart(enabled)
+
+
 class Application(Adw.Application):
     """Teleprompter: lives in the tray; the prompter drops down from the top."""
 
     # Swappable for tests: callbacks -> object with close(); see shortcuts.py
     shortcuts_factory = staticmethod(_start_global_shortcuts)
+    # Swappable for tests: enabled -> None; asks the Background portal (autostart.py)
+    autostart_requester = staticmethod(_request_autostart)
 
     def __init__(self, script=None, settings: SettingsStore | None = None, use_tray: bool = True) -> None:
         # TELEPROMPTER_APP_ID: tests run (and talk to) their own instance
@@ -69,6 +76,7 @@ class Application(Adw.Application):
         self.remote = None          # remote.RemoteServer while the phone remote is on
         self.remote_error: str | None = None
         self.global_shortcuts = None
+        self._activated = False
 
     # --- lifecycle -----------------------------------------------------------------
 
@@ -83,13 +91,35 @@ class Application(Adw.Application):
             self._start_tray()
         self._sync_remote()
         self._update_global_shortcuts()
+        if self.use_tray:
+            self._sync_autostart()
 
     def do_activate(self) -> None:
+        first, self._activated = not self._activated, True
+        if first and self._script is None and self.tray is not None:
+            # It lives in the tray: start there. Launching it again (app grid,
+            # `teleprompter`) or the tray's Edit Script opens the editor.
+            self._ensure_editor()
+            self._hint_tray_once()
+            return
         editor = self._ensure_editor()
         editor.present()
         if self._script is not None:
             script, self._script = self._script, None
             editor.set_script(script)
+
+    def _hint_tray_once(self) -> None:
+        if self.settings.get("tray_hint_shown"):
+            return
+        note = Gio.Notification.new("Teleprompter is in the tray")
+        note.set_body("Click the tray icon to show the prompter, or open it again for the editor.")
+        self.send_notification("in-tray", note)
+        self.settings.set("tray_hint_shown", True)
+        self.settings.save()
+
+    def _sync_autostart(self) -> None:
+        """Ask the portal to (un)register the login autostart to match the setting."""
+        self.autostart_requester(bool(self.settings.get("start_at_login")))
 
     def do_shutdown(self) -> None:
         if self.editor is not None:
@@ -154,6 +184,8 @@ class Application(Adw.Application):
     def settings_changed(self, key: str) -> None:
         if key == "global_shortcuts":
             self._update_global_shortcuts()
+        if key == "start_at_login" and self.use_tray:
+            self._sync_autostart()
         if key.startswith("remote_"):
             self._sync_remote()
             return

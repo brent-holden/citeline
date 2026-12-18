@@ -59,6 +59,13 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.5.1" date="2026-12-18">
+      <description>
+        <p>Teleprompter now starts in the system tray, and at login (you can turn
+        that off in Settings). Fixes the tray icon not appearing in the Flatpak
+        when another sandboxed app also has one.</p>
+      </description>
+    </release>
     <release version="0.5.0" date="2026-12-17">
       <description>
         <p>Choose how the script moves: at a fixed speed, only while you talk,

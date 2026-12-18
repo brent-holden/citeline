@@ -664,7 +664,7 @@ the Flatpak repository to Pages.
 - **Flathub**: the manifest is ready ([docs/flathub-submission.md](docs/flathub-submission.md))
 - **Fedora COPR** with sherpa-onnx packaged, so voice follow needs no pip
   ([docs/copr.md](docs/copr.md))
-- **Translations** of the interface
+- **Translations**: the interface is ready to translate ([Translating](#translating)); none ship yet
 - **Native Wayland drop-down** (layer shell on KDE and wlroots compositors)
   before GTK drops X11 — see [docs/wayland.md](docs/wayland.md)
 - Multi-page scripts

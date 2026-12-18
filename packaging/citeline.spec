@@ -77,10 +77,12 @@ for po in po/*.po; do
     install -d %{buildroot}%{_datadir}/locale/$lang/LC_MESSAGES
     msgfmt --check -o %{buildroot}%{_datadir}/locale/$lang/LC_MESSAGES/%{name}.mo "$po"
 done
+# The file list: the command, plus the translations once there are any
+# (%files -f can't be given an empty file, and there are none yet).
+echo "%{_bindir}/citeline" > %{name}.files
 if ls %{buildroot}%{_datadir}/locale/*/LC_MESSAGES/%{name}.mo >/dev/null 2>&1; then
 %find_lang %{name}
-else
-    : > %{name}.lang
+    cat %{name}.lang >> %{name}.files
 fi
 
 %check
@@ -90,10 +92,9 @@ fi
 desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.desktop
 appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xml
 
-%files -f %{name}.lang
+%files -f %{name}.files
 %license LICENSE
 %doc README.md
-%{_bindir}/citeline
 %{python3_sitelib}/citeline/
 %{_datadir}/applications/%{app_id}.desktop
 %{_metainfodir}/%{app_id}.metainfo.xml

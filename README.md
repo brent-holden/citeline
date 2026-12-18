@@ -14,7 +14,7 @@ Built with Python, GTK 4 and libadwaita, so it looks at home on GNOME and Fedora
 
 - **Tray app**: left-click the tray icon to show/hide the prompter, scroll over
   it to change speed, right-click for Show/Hide, Play/Pause, Edit Script, Open
-  Script, Settings and Quit. Closing the editor keeps it running in the tray.
+  Script, Settings, About (version, links, credits and license) and Quit. Closing the editor keeps it running in the tray.
   It **starts in the tray** (just the icon; launch it again, or choose Edit
   Script, for the editor) and **starts at login** — turn that off in
   *Settings → Behavior → Start at login* (asked through the desktop's

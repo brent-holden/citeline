@@ -19,7 +19,7 @@ SCROLL_WPM_STEP = 10
 ACTIONS = ("toggle-prompter", "play-pause", "faster", "slower", "restart", "toggle-voice")
 
 # Tray menu item ids
-MENU_SHOW, MENU_PLAY, MENU_EDIT, MENU_OPEN, MENU_SETTINGS, MENU_QUIT = 1, 2, 4, 5, 6, 8
+MENU_SHOW, MENU_PLAY, MENU_EDIT, MENU_OPEN, MENU_SETTINGS, MENU_QUIT, MENU_ABOUT = 1, 2, 4, 5, 6, 8, 9
 
 
 def _source_icon_dir() -> str:
@@ -78,6 +78,7 @@ class Application(Adw.Application):
         self.remote_error: str | None = None
         self.global_shortcuts = None
         self._shortcut_listeners: list = []
+        self.about = None  # the About dialog, once shown
         self._activated = False
 
     # --- lifecycle -----------------------------------------------------------------
@@ -342,6 +343,7 @@ class Application(Adw.Application):
             MenuItem(MENU_OPEN, "Open Script…"),
             MenuItem(MENU_SETTINGS, "Settings…"),
             MenuItem(7, SEPARATOR),
+            MenuItem(MENU_ABOUT, "About"),
             MenuItem(MENU_QUIT, "Quit"),
         ])
         try:
@@ -373,8 +375,21 @@ class Application(Adw.Application):
         elif item_id == MENU_SETTINGS:
             self._ensure_editor().present()
             self.editor.open_settings()
+        elif item_id == MENU_ABOUT:
+            self.show_about()
         elif item_id == MENU_QUIT:
             self.quit()
+
+    # Swappable for tests: parent widget or None -> the dialog
+    about_presenter = None
+
+    def show_about(self):
+        """The About dialog, over the editor when it's open, else on its own."""
+        from teleprompter.about import show_about
+        parent = self.editor if self.editor is not None and self.editor.get_visible() else None
+        present = self.about_presenter or show_about
+        self.about = present(parent)
+        return self.about
 
     def on_tray_scroll(self, delta: int) -> None:
         """Scroll up over the icon = faster, down = slower."""

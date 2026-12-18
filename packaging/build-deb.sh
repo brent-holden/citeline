@@ -14,11 +14,10 @@ VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)
 DEBVER="$VERSION-1"
 mkdir -p dist
 
-# Only what the build needs: no dist/ or .git.
+# Only what the build needs: the committed tree (no dist/, .git or local files).
 SRC=$(mktemp -d)
 trap 'rm -rf "$SRC"' EXIT
-tar --exclude=./dist --exclude=./.git --exclude=./.pytest_cache \
-    --exclude=__pycache__ --exclude="*.pyc" --exclude="*.egg-info" -cf - . | tar -C "$SRC" -xf -
+git archive --format=tar HEAD | tar -C "$SRC" -xf -   # what git tracks, at HEAD
 
 RUNNER=$(command -v podman || command -v docker)
 [ -n "$RUNNER" ] || { echo "need podman or docker" >&2; exit 1; }

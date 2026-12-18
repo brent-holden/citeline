@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# Builds the binary RPM for Fedora (dist/citeline-<version>-1.fcXX.noarch.rpm).
+# Builds the source and binary RPMs for Fedora
+# (dist/citeline-<version>-1.fcXX.{src,noarch}.rpm) from the committed tree.
 #
-#   packaging/build-rpm.sh   build with rpmbuild on this machine
+#   packaging/build-rpm.sh            SRPM + RPM via mock (clean chroot, checks
+#                                     BuildRequires, keeps %check off your desktop)
+#   packaging/build-rpm.sh --local    SRPM + RPM via rpmbuild on this machine
 #
 # Output lands in dist/.
 set -euo pipefail
@@ -11,17 +14,32 @@ NAME=citeline
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)
 TOP="$PWD/dist/rpmbuild"
 OUT="$PWD/dist"
-rm -rf "$TOP"
-mkdir -p "$TOP"/{SOURCES,SPECS,RPMS,SRPMS,BUILD} "$OUT"
+CHROOT="${MOCK_CHROOT:-fedora-$(rpm -E %fedora)-$(uname -m)}"
+rm -rf "$TOP" "$OUT/mock"
+mkdir -p "$TOP"/{SOURCES,SPECS,SRPMS,RPMS} "$OUT"
 
 echo "==> Source tarball ($NAME-$VERSION)"
-tar --exclude=./dist --exclude=./.git --exclude=./.pytest_cache \
-    --exclude=__pycache__ --exclude="*.pyc" --exclude="*.egg-info" \
-    --transform "s,^\.,$NAME-$VERSION," -czf "$TOP/SOURCES/$NAME-$VERSION.tar.gz" .
+# Only what git tracks (at HEAD): never .git, build output or local files
+git archive --format=tar.gz --prefix="$NAME-$VERSION/" -o "$TOP/SOURCES/$NAME-$VERSION.tar.gz" HEAD
+cp "$TOP/SOURCES/$NAME-$VERSION.tar.gz" "$OUT/"
 
 cp packaging/$NAME.spec "$TOP/SPECS/"
+echo "==> SRPM"
+rpmbuild --define "_topdir $TOP" -bs "$TOP/SPECS/$NAME.spec"
+SRPM=$(ls "$TOP"/SRPMS/$NAME-$VERSION-*.src.rpm)
 
-echo "==> RPM (rpmbuild; %check runs the test suite)"
-rpmbuild --define "_topdir $TOP" -bb "$TOP/SPECS/$NAME.spec"
-cp "$TOP"/RPMS/*/*.rpm "$OUT/"
-ls -la "$OUT"/*.rpm
+if [ "${1:-}" = "--local" ]; then
+    echo "==> RPM (local rpmbuild; %check runs the test suite)"
+    rpmbuild --define "_topdir $TOP" --rebuild "$SRPM"
+    cp "$SRPM" "$TOP"/RPMS/*/*.rpm "$OUT/"
+else
+    echo "==> RPM (mock: $CHROOT; %check runs the test suite)"
+    if id -nG | grep -qw mock; then
+        mock -r "$CHROOT" --rebuild "$SRPM" --resultdir "$OUT/mock"
+    else
+        sg mock -c "mock -r '$CHROOT' --rebuild '$SRPM' --resultdir '$OUT/mock'"
+    fi
+    cp "$OUT"/mock/*.rpm "$OUT/"
+fi
+echo
+ls -1 "$OUT"/*.rpm

@@ -1,0 +1,83 @@
+# Publishes the Flatpak repository on GitHub Pages
+# (https://brent-holden.github.io/teleprompter/) for each v* tag, or on
+# demand (Actions → Flatpak repo → Run workflow). Users install with
+#   flatpak install --user https://brent-holden.github.io/teleprompter/io.github.brent_holden.Teleprompter.flatpakref
+# and get updates through `flatpak update` / GNOME Software.
+#
+# Needs: the FLATPAK_GPG_PRIVATE_KEY secret (ASCII-armoured, passphrase-less;
+# its public half is packaging/flatpak/teleprompter-repo.gpg), and Pages
+# enabled with "GitHub Actions" as the source:
+#   gh api -X POST repos/brent-holden/teleprompter/pages -f build_type=workflow
+# The github-pages environment only accepts the default branch at first; let
+# tag runs deploy too:
+#   gh api -X POST repos/brent-holden/teleprompter/environments/github-pages/deployment-branch-policies -f name='v*' -f type=tag
+# The repo is rebuilt from scratch each time — see
+# packaging/publish-flatpak-repo.sh.
+name: Flatpak repo
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One Pages deployment at a time; never cancel one half-way.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install flatpak-builder
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            flatpak flatpak-builder elfutils ostree gnupg
+      - name: Cache Flatpak runtimes and build state
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.local/share/flatpak
+            dist/.flatpak-builder
+          key: flatpak-gnome51-${{ hashFiles('packaging/flatpak/*.yml') }}
+          restore-keys: flatpak-gnome51-
+      - name: Build Flatpak
+        run: bash packaging/build-flatpak.sh
+      - name: Import the repository signing key
+        env:
+          FLATPAK_GPG_PRIVATE_KEY: ${{ secrets.FLATPAK_GPG_PRIVATE_KEY }}
+        run: |
+          if [ -z "$FLATPAK_GPG_PRIVATE_KEY" ]; then
+            echo "::error::FLATPAK_GPG_PRIVATE_KEY secret is not set"; exit 1
+          fi
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          install -d -m 700 "$GNUPGHOME"
+          printf '%s\n' "$FLATPAK_GPG_PRIVATE_KEY" | gpg --batch --import
+          echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
+      - name: Build the signed repository site
+        run: bash packaging/publish-flatpak-repo.sh
+      - name: Remove the signing key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/gnupg"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist/pages
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

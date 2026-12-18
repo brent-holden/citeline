@@ -27,8 +27,37 @@
   </description>
   <launchable type="desktop-id">io.github.brent_holden.Teleprompter.desktop</launchable>
   <url type="homepage">https://github.com/brent-holden/teleprompter</url>
-  <developer_name>Brent Holden</developer_name>
+  <url type="bugtracker">https://github.com/brent-holden/teleprompter/issues</url>
+  <url type="vcs-browser">https://github.com/brent-holden/teleprompter</url>
+  <developer id="io.github.brent_holden">
+    <name>Brent Holden</name>
+  </developer>
   <content_rating type="oars-1.1"/>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <branding>
+    <color type="primary" scheme_preference="light">#f6d32d</color>
+    <color type="primary" scheme_preference="dark">#1e1e24</color>
+  </branding>
+  <screenshots>
+    <screenshot type="default">
+      <caption>The editor: paste or open a script, set the speed, and start</caption>
+      <image type="source" width="1240" height="840">https://raw.githubusercontent.com/brent-holden/teleprompter/main/data/screenshots/editor.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Voice follow: the prompter highlights each word as you say it</caption>
+      <image type="source" width="1520" height="600">https://raw.githubusercontent.com/brent-holden/teleprompter/main/data/screenshots/dropdown.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Settings for typography, the drop-down prompter and voice follow</caption>
+      <image type="source" width="1280" height="1600">https://raw.githubusercontent.com/brent-holden/teleprompter/main/data/screenshots/settings.png</image>
+    </screenshot>
+  </screenshots>
   <releases>
     <release version="0.4.1" date="2026-12-17">
       <description>

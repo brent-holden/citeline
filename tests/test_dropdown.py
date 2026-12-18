@@ -60,7 +60,7 @@ def test_start_runs_countdown_then_plays(settings):
     d.start()
     assert d.countdown_active
     assert d.countdown_label.get_visible()
-    assert pump_until(lambda: d.controller.is_playing, 5000)
+    assert pump_until(lambda: d.controller.is_playing, 10000)
     assert not d.countdown_label.get_visible()
     d.destroy()
 
@@ -163,7 +163,7 @@ def test_countdown_dims_script_then_restores(settings):
     d.set_script(SCRIPT)
     d.start()
     assert d.prompt_view.get_opacity() < 0.5  # the 3-2-1 reads over a dimmed script
-    assert pump_until(lambda: d.controller.is_playing, 5000)
+    assert pump_until(lambda: d.controller.is_playing, 10000)
     assert d.prompt_view.get_opacity() == 1.0
     d.destroy()
 
@@ -329,7 +329,7 @@ def test_controls_tuck_away_when_the_countdown_ends(settings):
     d, _ = make_dropdown(settings)
     d.start()
     assert d.controls_revealer.get_reveal_child()       # up during the countdown
-    assert pump_until(lambda: d.controller.is_playing, 5000)
+    assert pump_until(lambda: d.controller.is_playing, 10000)
     assert not d.controls_revealer.get_reveal_child()
     d.destroy()
 

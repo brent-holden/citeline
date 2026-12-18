@@ -19,8 +19,14 @@ DEFAULTS: dict = {
     "dropdown_width": 720,
     "dropdown_height": 220,
     "dropdown_font_size": 30,
-    # Voice follow (drop-down only)
-    "voice_follow": False,
+    # Horizontal offset of the drop-down from the screen centre (logical px), e.g. to
+    # sit under a camera; and the monitor connector to drop on ("" = under the pointer)
+    "dropdown_offset": 0,
+    "dropdown_monitor": "",
+    # How the script moves: "speed" (fixed wpm), "activated" (only while you talk),
+    # "voice" (follow your words); see session.py
+    "scroll_mode": "speed",
+    "show_time": True,          # time left / pace in the prompter
     "voice_language": "en",     # BCP-47 code; see speech/model.py LANGUAGES
     "voice_model": "",          # model id; "" = the recommended one for the language
     # PulseAudio/PipeWire source name of the microphone; "" = system default
@@ -47,6 +53,22 @@ class SettingsStore:
         except (GLib.Error, OSError):
             # Missing or corrupt file: start from defaults.
             self._keyfile = GLib.KeyFile()
+        self._migrate()
+
+    def _migrate(self) -> None:
+        """0.4 stored voice follow as a boolean; it's now a scroll mode."""
+        kf = self._keyfile
+        if not kf.has_group(_GROUP):
+            return
+        keys = kf.get_keys(_GROUP)[0]
+        if "voice_follow" in keys:
+            try:
+                voice = kf.get_boolean(_GROUP, "voice_follow")
+            except GLib.Error:
+                voice = False
+            if "scroll_mode" not in keys:
+                kf.set_string(_GROUP, "scroll_mode", "voice" if voice else "speed")
+            kf.remove_key(_GROUP, "voice_follow")
 
     def get(self, key: str) -> Any:
         """Return the stored value for key, or its default if absent/corrupt."""

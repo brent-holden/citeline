@@ -54,3 +54,29 @@ def test_jump_signal_moves_controller():
     w.prompt_view.render(Gtk.Snapshot(), 800, 600)
     w.prompt_view.emit("jump-requested", 0.5)
     assert w.controller.progress_fraction == pytest.approx(0.5)
+
+
+def test_in_window_prompter_follows_voice(tmp_path):
+    from teleprompter.settings import SettingsStore
+    settings = SettingsStore(path=str(tmp_path / "s.ini"))
+    settings.set("scroll_mode", "voice")
+    w = MainWindow(settings=settings, script=Script("one two three"))
+    w.session.voice._engine_check = lambda: "sherpa-onnx is not installed"
+    assert w.mic_button.get_active()
+    assert not w.speed_scale.get_sensitive()
+    w.start_playback()
+    assert not w.controller.is_playing           # voice mode never scrolls by time
+    assert w.status_label.get_visible()
+    assert "sherpa-onnx" in w.status_label.get_text()
+    assert w.wpm_label.get_text() == "Mic off"
+    w.mic_button.set_active(False)               # back to fixed speed
+    assert settings.get("scroll_mode") == "speed"
+    assert w.speed_scale.get_sensitive()
+
+
+def test_in_window_time_left(tmp_path):
+    from teleprompter.settings import SettingsStore
+    settings = SettingsStore(path=str(tmp_path / "s.ini"))
+    w = MainWindow(settings=settings, script=Script("word " * 140))
+    w._refresh_time()
+    assert w.time_label.get_text() == "1:00 left"

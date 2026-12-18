@@ -21,6 +21,16 @@ def _default_mic_monitor(on_changed):
     return MicrophoneMonitor(on_changed=on_changed)
 
 
+def _monitor_choices() -> list[tuple[str, str]]:
+    """(connector, label) for each connected monitor."""
+    display = Gdk.Display.get_default()
+    if display is None:
+        return []
+    from teleprompter.placement import monitor_label
+    return [(m.get_connector(), monitor_label(m)) for m in display.get_monitors()
+            if m.get_connector()]
+
+
 class SettingsDialog(Adw.PreferencesDialog):
     """Write-through settings dialog: every change is saved immediately."""
 
@@ -105,6 +115,33 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.dropdown_font_spin.connect("value-changed", lambda *_: self._changed("dropdown_font_size"))
         display.add(self._row("Drop-down font size", self.dropdown_font_spin))
 
+        # Which screen it drops on, and how far from the centre (drag the handle on
+        # the drop-down's controls to move it under your camera).
+        self._monitors = [("", "The one under the pointer")] + _monitor_choices()
+        connectors = [c for c, _ in self._monitors]
+        if store.get("dropdown_monitor") and store.get("dropdown_monitor") not in connectors:
+            self._monitors.append((store.get("dropdown_monitor"),
+                                   f"{store.get('dropdown_monitor')} (not connected)"))
+            connectors.append(store.get("dropdown_monitor"))
+        self.monitor_drop = Gtk.DropDown.new_from_strings([label for _, label in self._monitors])
+        self.monitor_drop.set_selected(connectors.index(store.get("dropdown_monitor"))
+                                       if store.get("dropdown_monitor") in connectors else 0)
+        self.monitor_drop.connect("notify::selected", lambda *_: self._changed("dropdown_monitor"))
+        display.add(self._row("Drop down on", self.monitor_drop))
+
+        self.offset_spin = Gtk.SpinButton.new_with_range(-4000, 4000, 10)
+        self.offset_spin.set_value(store.get("dropdown_offset"))
+        self.offset_spin.set_tooltip_text("Pixels right (+) or left (−) of the screen centre")
+        self.offset_spin.connect("value-changed", lambda *_: self._changed("dropdown_offset"))
+        offset_row = self._row("Sideways offset", self.offset_spin)
+        offset_row.set_subtitle("Or drag the handle on the drop-down's controls")
+        display.add(offset_row)
+
+        self.show_time_switch = Gtk.Switch()
+        self.show_time_switch.set_active(store.get("show_time"))
+        self.show_time_switch.connect("notify::active", lambda *_: self._changed("show_time"))
+        display.add(self._row("Show time left and pace", self.show_time_switch))
+
         # --- Behavior ---------------------------------------------------------
         behavior = Adw.PreferencesGroup(title="Behavior")
         page.add(behavior)
@@ -123,6 +160,16 @@ class SettingsDialog(Adw.PreferencesDialog):
         )
         behavior.add(self._row("Default speed (words per minute)", self.default_wpm_spin))
 
+        from teleprompter.session import MODE_LABELS, MODES
+        self._scroll_modes = list(MODES)
+        self.scroll_mode_drop = Gtk.DropDown.new_from_strings([MODE_LABELS[m] for m in MODES])
+        if store.get("scroll_mode") in MODES:
+            self.scroll_mode_drop.set_selected(MODES.index(store.get("scroll_mode")))
+        self.scroll_mode_drop.connect("notify::selected", lambda *_: self._changed("scroll_mode"))
+        mode_row = self._row("Scrolling", self.scroll_mode_drop)
+        mode_row.set_subtitle("Fixed speed · only while you talk · follow the words you say")
+        behavior.add(mode_row)
+
         # --- Voice follow -------------------------------------------------------
         voice = Adw.PreferencesGroup(
             title="Voice follow",
@@ -133,9 +180,9 @@ class SettingsDialog(Adw.PreferencesDialog):
         page.add(voice)
 
         self.voice_switch = Gtk.Switch()
-        self.voice_switch.set_active(store.get("voice_follow"))
-        self.voice_switch.connect("notify::active", lambda *_: self._changed("voice_follow"))
-        voice.add(self._row("Follow my voice", self.voice_switch))
+        self.voice_switch.set_active(store.get("scroll_mode") == "voice")
+        self.voice_switch.connect("notify::active", lambda *_: self._on_voice_switch())
+        voice.add(self._row("Follow my words", self.voice_switch))
 
         # Language (searchable), then the models that speak it.
         from teleprompter.speech.model import SUPPORTED_LANGUAGES, LANGUAGES, language_name
@@ -371,7 +418,19 @@ class SettingsDialog(Adw.PreferencesDialog):
         row.set_activatable_widget(suffix_widget)
         return row
 
+    def _on_voice_switch(self) -> None:
+        """The voice switch is a shortcut for the Scrolling choice."""
+        from teleprompter.session import SPEED, VOICE
+        want = VOICE if self.voice_switch.get_active() else SPEED
+        current = self._scroll_modes[self.scroll_mode_drop.get_selected()]
+        if (current == VOICE) != (want == VOICE):
+            self.scroll_mode_drop.set_selected(self._scroll_modes.index(want))
+
     def _changed(self, key: str) -> None:
+        if key == "scroll_mode":
+            voice = self._scroll_modes[self.scroll_mode_drop.get_selected()] == "voice"
+            if self.voice_switch.get_active() != voice:
+                self.voice_switch.set_active(voice)
         value = {
             "font_family": self.font_family_drop.get_selected_item().get_string(),
             "font_size": int(self.font_size_spin.get_value()),
@@ -383,7 +442,10 @@ class SettingsDialog(Adw.PreferencesDialog):
             "dropdown_width": int(self.dropdown_width_spin.get_value()),
             "dropdown_height": int(self.dropdown_height_spin.get_value()),
             "dropdown_font_size": int(self.dropdown_font_spin.get_value()),
-            "voice_follow": self.voice_switch.get_active(),
+            "dropdown_monitor": self._monitors[self.monitor_drop.get_selected()][0],
+            "dropdown_offset": int(self.offset_spin.get_value()),
+            "show_time": self.show_time_switch.get_active(),
+            "scroll_mode": self._scroll_modes[self.scroll_mode_drop.get_selected()],
             "voice_language": self.selected_language(),
             "voice_model": self.selected_model(),
             "microphone": self.selected_microphone(),

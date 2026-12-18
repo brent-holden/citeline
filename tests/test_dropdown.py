@@ -177,3 +177,65 @@ def test_cancelled_countdown_restores_opacity(settings):
     assert not d.countdown_active
     assert d.prompt_view.get_opacity() == 1.0
     d.destroy()
+
+
+# --- modes, time, placement ------------------------------------------------------------------
+
+def test_activated_mode_label_and_speed_buttons(settings):
+    settings.set("scroll_mode", "activated")
+    d = DropdownWindow(settings)
+    d.set_script(SCRIPT)
+    assert d.session.mode == "activated"
+    assert d.faster_button.get_visible()
+    assert d.wpm_label.get_text().endswith("· talk")
+    d.destroy()
+
+
+def test_mic_button_reports_mode_and_returns_to_previous(settings):
+    settings.set("scroll_mode", "activated")
+    d = DropdownWindow(settings)
+    d.set_script(SCRIPT)
+    d.voice._engine_check = lambda: "not in tests"
+    modes, voice = [], []
+    d.on_mode_changed = modes.append
+    d.on_voice_changed = voice.append
+    d.mic_button.set_active(True)
+    d.mic_button.set_active(False)
+    assert modes == ["voice", "activated"] and voice == [True, False]
+    assert settings.get("scroll_mode") == "activated"
+    d.destroy()
+
+
+def test_set_mode_from_outside_syncs_the_button_without_calling_back(dropdown):
+    seen = []
+    dropdown.on_mode_changed = seen.append
+    dropdown.set_mode("voice")
+    assert dropdown.mic_button.get_active() and dropdown.voice_mode
+    dropdown.set_mode("speed")
+    assert not dropdown.mic_button.get_active()
+    assert seen == []
+
+
+def test_time_label_shows_time_left_while_shown(dropdown, settings):
+    assert not dropdown.time_label.get_visible()  # hidden with the panel
+    dropdown.slide_down()
+    dropdown._refresh_time()
+    assert dropdown.time_label.get_visible()
+    assert dropdown.time_label.get_text().endswith("left")
+    settings.set("show_time", False)
+    dropdown._refresh_time()
+    assert not dropdown.time_label.get_visible()
+
+
+def test_set_offset_saves(dropdown, settings):
+    dropdown.set_offset(123.6)
+    assert settings.get("dropdown_offset") == 124
+    assert SettingsStore(path=settings.path).get("dropdown_offset") == 124
+
+
+def test_drag_end_adds_to_the_offset(dropdown, settings):
+    settings.set("dropdown_offset", 100)
+    dropdown._on_drag_end(None, 50, 3)
+    assert settings.get("dropdown_offset") == 150
+    dropdown._on_drag_end(None, 1, 0)  # a click, not a drag
+    assert settings.get("dropdown_offset") == 150

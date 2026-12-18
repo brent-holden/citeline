@@ -200,3 +200,31 @@ def test_without_sherpa_installed_models_can_still_be_removed(tmp_path, no_model
     d, _ = make_dialog(tmp_path)
     assert "not installed" in d.model_row.get_subtitle()
     assert d.remove_button.get_visible() and not d.model_button.get_visible()
+
+
+def test_scroll_mode_choice_saves_and_syncs_voice_switch(tmp_path):
+    d, store = make_dialog(tmp_path)
+    assert store.get("scroll_mode") == "speed" and not d.voice_switch.get_active()
+    d.scroll_mode_drop.set_selected(2)  # Follow my words
+    assert store.get("scroll_mode") == "voice" and d.voice_switch.get_active()
+    d.voice_switch.set_active(False)
+    assert store.get("scroll_mode") == "speed"
+    d.scroll_mode_drop.set_selected(1)
+    assert store.get("scroll_mode") == "activated" and not d.voice_switch.get_active()
+
+
+def test_show_time_and_offset_save(tmp_path):
+    d, store = make_dialog(tmp_path)
+    d.show_time_switch.set_active(False)
+    d.offset_spin.set_value(-200)
+    assert store.get("show_time") is False
+    assert store.get("dropdown_offset") == -200
+
+
+def test_monitor_choice_keeps_an_unplugged_monitor(tmp_path):
+    store = SettingsStore(path=str(tmp_path / "s.ini"))
+    store.set("dropdown_monitor", "HDMI-9")
+    d = SettingsDialog(store)
+    assert d._monitors[d.monitor_drop.get_selected()][0] == "HDMI-9"
+    d.monitor_drop.set_selected(0)
+    assert store.get("dropdown_monitor") == ""

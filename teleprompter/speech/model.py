@@ -58,6 +58,7 @@ class ModelSpec:
     license: str = ""
     threads: int = 1
     language_option: bool = False   # multilingual: tell the stream which language
+    hotwords: bool = True           # boost the script's rare words (transducers only)
 
     @property
     def url(self) -> str:
@@ -158,6 +159,7 @@ MULTILINGUAL = ModelSpec(
     download_mb=475, disk_mb=682, kind=TRANSDUCER,
     files=_transducer("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx"),
     license="OpenMDW-1.1 — NVIDIA Nemotron", threads=4, language_option=True,
+    hotwords=False,  # already heavy; beam search would cost it more CPU
 )
 
 # Order matters: for each language, the first listed model is recommended.

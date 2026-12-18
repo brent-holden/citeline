@@ -29,9 +29,9 @@ NOT_MATCHING = ("I can hear you, but the words don't match the script. Is the la
                 "right? (Settings → Voice follow → Language)")
 
 
-def _default_listener(spec, language="", **callbacks):
+def _default_listener(spec, language="", hotwords=(), **callbacks):
     from teleprompter.speech.listener import Listener
-    return Listener(spec, language=language, **callbacks)
+    return Listener(spec, language=language, hotwords=hotwords, **callbacks)
 
 
 GSTREAMER_MISSING = ("GStreamer isn't installed (needed for the microphone): install "
@@ -108,6 +108,7 @@ class VoiceFollow:
         self._warned_mismatch = False
         self._listener = None
         self.matcher = Matcher(prompt_view.script.text)
+        self._script_words = prompt_view.script.text.split()
         self.state = OFF
         self.detail = ""
         self._notice = None
@@ -122,10 +123,25 @@ class VoiceFollow:
 
     def set_script(self, text: str) -> None:
         self.stop()
+        if self._listener is not None and text.split() != self._script_words:
+            self._listener = None  # its recognizer boosts the old script's words
+        self._script_words = text.split()
         self.matcher = Matcher(text)
         self.view.set_spoken(0)
         if self.state != OFF:
             self._set(PAUSED)
+
+    def _hotwords(self) -> list[str]:
+        """Script words, minus [annotations], for the recognizer to boost."""
+        words, in_note = [], False
+        for w in self._script_words:
+            if w.startswith("["):
+                in_note = True
+            if not in_note:
+                words.append(w)
+            if w.endswith("]"):
+                in_note = False
+        return words
 
     def start(self) -> None:
         """Turn the mic on (downloading the model first if needed)."""
@@ -143,6 +159,7 @@ class VoiceFollow:
             self._listener = self._listener_factory(
                 self.spec,
                 language=self.language,
+                hotwords=self._hotwords(),
                 on_transcript=self._on_transcript,
                 on_utterance_end=self.matcher_new_utterance,
                 on_error=self._on_listener_error,

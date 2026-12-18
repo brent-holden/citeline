@@ -162,7 +162,10 @@ never bundled, so each keeps its own licence.
 ### How it works
 
 Microphone audio is captured with GStreamer, recognised by sherpa-onnx (the
-English model runs about 0.3 s behind your voice),
+English model runs about 0.3 s behind your voice) — which is told the
+script's rare words (names, jargon: anything the model splits into several
+pieces, up to 100) as **hotwords**, so it hears "Prynne" rather than a near
+miss (all models except the large multilingual one),
 and matched against the script with fuzzy word alignment adapted from
 Textream — tolerant of misrecognitions and ad-libs, forward-only, and able
 to re-find your place if you skip ahead. Nothing is sent anywhere.

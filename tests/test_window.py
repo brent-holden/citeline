@@ -632,3 +632,89 @@ def test_fullscreen_toggle_and_icon_work(settings, monkeypatch):
     assert calls == ["full", "restore"]
     w._update_fullscreen_icon()
     assert w.fullscreen_button.get_icon_name() == "view-restore-symbolic"
+
+
+# --- primary menu ---------------------------------------------------------------------
+
+
+def menu_items(model):
+    """[(label, action)] of a Gio.MenuModel, sections flattened."""
+    items = []
+    for i in range(model.get_n_items()):
+        section = model.get_item_link(i, "section")
+        if section is not None:
+            items += menu_items(section)
+            continue
+        label = model.get_item_attribute_value(i, "label", None).get_string()
+        action = model.get_item_attribute_value(i, "action", None).get_string()
+        items.append((label, action))
+    return items
+
+
+def test_primary_menu_replaces_the_gear(settings):
+    w = MainWindow(settings=settings)
+    assert not hasattr(w, "settings_button")
+    button = w.menu_button
+    assert isinstance(button, Gtk.MenuButton)
+    assert button.get_icon_name() == "open-menu-symbolic"
+    assert button.get_tooltip_text() == "Main Menu"
+    assert button.get_primary()  # F10 opens it
+    assert button.get_menu_model() is w.main_menu
+    assert [(label.replace("_", ""), action) for label, action in menu_items(w.main_menu)] == [
+        ("Settings", "win.settings"),
+        ("Keyboard Shortcuts", "win.shortcuts"),
+        ("About Citeline", "win.about"),
+    ]
+    for _label, action in menu_items(w.main_menu):
+        assert w.lookup_action(action.removeprefix("win.")) is not None
+
+
+def test_menu_settings_opens_the_settings_dialog(settings):
+    from citeline.settings_dialog import SettingsDialog
+    w = MainWindow(settings=settings)
+    w.present()
+    w.activate_action("win.settings", None)
+    assert isinstance(w.get_visible_dialog(), SettingsDialog)
+    w.get_visible_dialog().force_close()
+    w.destroy()
+
+
+def test_menu_shortcuts_opens_the_shortcuts_dialog(settings):
+    from gi.repository import Adw
+    w = MainWindow(settings=settings)
+    w.present()
+    w.activate_action("win.shortcuts", None)
+    dialog = w.get_visible_dialog()
+    assert isinstance(dialog, Adw.ShortcutsDialog) and dialog is w.shortcuts_dialog
+    dialog.force_close()
+    w.destroy()
+
+
+def local_accels(window):
+    """{accelerator: action name} of the window's own NamedAction shortcuts."""
+    found = {}
+    controllers = window.observe_controllers()
+    for i in range(controllers.get_n_items()):
+        c = controllers.get_item(i)
+        if isinstance(c, Gtk.ShortcutController):
+            for j in range(c.get_n_items()):
+                sc = c.get_item(j)
+                if isinstance(sc.get_action(), Gtk.NamedAction):
+                    found[sc.get_trigger().to_string()] = sc.get_action().get_action_name()
+    return found
+
+
+def test_accelerators_without_an_application(settings):
+    w = MainWindow(settings=settings)
+    assert w.get_application() is None
+    assert local_accels(w) == {"<Control>comma": "win.settings",
+                               "<Control>question": "win.shortcuts"}
+
+
+def test_about_from_the_menu_without_an_application(settings, monkeypatch):
+    from citeline import about
+    shown = []
+    monkeypatch.setattr(about, "show_about", lambda parent=None: shown.append(parent) or "dialog")
+    w = MainWindow(settings=settings)
+    w.activate_action("win.about", None)
+    assert shown == [w]  # over the editor

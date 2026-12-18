@@ -1004,3 +1004,48 @@ def test_about_dialog_really_opens(settings):
         yield 50
 
     run_app(settings, steps)
+
+
+def test_editor_menu_accelerators_are_the_applications(settings):
+    def steps(app):
+        assert app.get_accels_for_action("win.settings") == ["<Control>comma"]
+        assert app.get_accels_for_action("win.shortcuts") == ["<Control>question"]
+        assert app.editor._local_accels is None  # no second copy on the window
+        yield 10
+
+    run_app(settings, steps)
+
+
+def test_editor_menu_about_opens_over_the_editor(settings, monkeypatch):
+    shown = []
+    monkeypatch.setattr(Application, "about_presenter",
+                        staticmethod(lambda parent: shown.append(parent) or "dialog"))
+
+    def steps(app):
+        app.editor.present()
+        yield 50
+        app.editor.activate_action("win.about", None)
+        assert shown == [app.editor] and app.about == "dialog"
+        yield 10
+
+    run_app(settings, steps)
+
+
+def test_editor_menu_settings_and_shortcuts_open_over_the_editor(settings):
+    from gi.repository import Adw
+
+    from citeline.settings_dialog import SettingsDialog
+
+    def steps(app):
+        app.editor.present()
+        yield 50
+        app.editor.activate_action("win.settings", None)
+        assert isinstance(app.editor.get_visible_dialog(), SettingsDialog)
+        app.editor.get_visible_dialog().force_close()
+        yield 50
+        app.editor.activate_action("win.shortcuts", None)
+        assert isinstance(app.editor.get_visible_dialog(), Adw.ShortcutsDialog)
+        app.editor.get_visible_dialog().force_close()
+        yield 50
+
+    run_app(settings, steps)

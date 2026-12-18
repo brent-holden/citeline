@@ -88,6 +88,9 @@ Built with Python, GTK 4 and libadwaita, so it looks at home on GNOME and Fedora
   [Opening documents](#opening-documents). The editor
   **autosaves** (`~/.local/share/citeline/draft.txt`) and brings your
   text back next time; the 🕘 button lists **recently opened scripts**
+- **Main menu** (☰ in the editor's header bar, or F10): *Settings*
+  (Ctrl+,), *Keyboard Shortcuts* (Ctrl+?) — a list of every key below,
+  including the system-wide ones — and *About Citeline*
 - **Phone remote** (off by default): control the prompter from a phone or
   tablet browser on the same network — play/pause, speed, jump, show/hide —
   and send it a new script (*Director mode*). See [Phone remote](#phone-remote).
@@ -431,6 +434,9 @@ instead of `--add-rich-rule` (firewalld), or
 | F                      | —                             | Toggle fullscreen             |
 | Click in the text      | Jump to that spot             | Jump to that spot             |
 | Ctrl+Enter (editor)    | Start                         | Start                         |
+| Ctrl+, (editor)        | Settings                      | Settings                      |
+| Ctrl+? (editor)        | Keyboard Shortcuts dialog     | Keyboard Shortcuts dialog     |
+| F10 (editor)           | Main menu                     | Main menu                     |
 | Tray: left-click       | Show / hide                   | —                             |
 | Tray: scroll           | Speed ±10 wpm                 | —                             |
 | Ctrl+Alt+P (system-wide)     | Show / hide             | —                             |
@@ -438,6 +444,9 @@ instead of `--add-rich-rule` (firewalld), or
 | Ctrl+Alt+Up / Down (system-wide) | Speed ±10 wpm       | —                             |
 | Ctrl+Alt+Home (system-wide)  | Back to the start       | —                             |
 | Ctrl+Alt+V (system-wide)     | Voice follow on / off   | —                             |
+
+The editor's *Keyboard Shortcuts* dialog (main menu, or Ctrl+?) lists
+these keys too.
 
 The **system-wide** shortcuts work whichever app has focus (they act on the
 drop-down, creating it if needed). They're registered with the desktop's
@@ -480,8 +489,8 @@ Resuming mid-script doesn't repeat the countdown.
 
 ## Settings
 
-Via the gear button in the header bar (written to
-`~/.config/citeline/settings.ini`):
+Via *Settings* in the editor's main menu (☰ in the header bar, or Ctrl+,),
+or the tray menu (written to `~/.config/citeline/settings.ini`):
 
 - Font family, size (16–200 pt), line spacing (0.8–3.0), text color
 - Prompter: drop down from the top of the screen (default) or in the editor

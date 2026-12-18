@@ -59,13 +59,13 @@ def fake_shortcuts(monkeypatch):
     return FakeShortcuts
 
 
-def run_app(settings, steps, unique=False):
+def run_app(settings, steps, unique=False, use_tray=False):
     """Run the app; steps(app) is a generator yielding ms to wait between checks.
 
     unique=True registers it on the session bus (for remote activation tests); set
     TELEPROMPTER_APP_ID first so it can't collide with a Teleprompter you're running.
     """
-    app = Application(settings=settings, use_tray=False)
+    app = Application(settings=settings, use_tray=use_tray)
     if not unique:
         # Never hand off to a Teleprompter already running on this desktop's session
         # bus (the test would then pass without running anything).
@@ -781,3 +781,101 @@ def test_remote_request_during_quit_does_not_hang(remote_settings):
     assert app.remote is None
     threads[0].join(8)
     assert not threads[0].is_alive()  # answered (503) or cut off, never stuck
+
+
+# --- living in the tray ----------------------------------------------------------------------
+
+class StartupTray:
+    """Stands in for the StatusNotifierItem (the real menu, no D-Bus)."""
+
+    def __init__(self):
+        from teleprompter.tray import MenuItem, TrayMenu
+        self.menu = TrayMenu([MenuItem(1, "Show Prompter"), MenuItem(2, "Play")])
+        self.closed = False
+
+    def update_menu(self):
+        pass
+
+    def close(self):
+        self.closed = True
+
+
+@pytest.fixture
+def fake_tray(monkeypatch):
+    """A tray host is present; the tray and the autostart portal are fakes."""
+    import teleprompter.application as application
+    requests = []
+    monkeypatch.setattr(application, "tray_host_available", lambda *a: True)
+    monkeypatch.setattr(application.Application, "_start_tray",
+                        lambda self: setattr(self, "tray", StartupTray()))
+    monkeypatch.setattr(application.Application, "autostart_requester",
+                        staticmethod(requests.append))
+    return requests
+
+
+def test_starts_in_the_tray_without_a_window(settings, fake_tray):
+    def steps(app):
+        yield 100
+        assert app.tray is not None
+        assert app.editor is not None and not app.editor.get_visible()
+        assert settings.get("tray_hint_shown") is True   # told once
+        app.activate()                                    # launched again: the editor
+        yield 50
+        assert app.editor.get_visible()
+
+    run_app(settings, steps, use_tray=True)
+
+
+def test_autostart_follows_the_setting(settings, fake_tray):
+    def steps(app):
+        assert fake_tray == [True]                        # on by default, asked at startup
+        settings.set("start_at_login", False)
+        app.settings_changed("start_at_login")
+        assert fake_tray == [True, False]
+        yield 10
+
+    run_app(settings, steps, use_tray=True)
+
+
+def test_without_a_tray_host_the_editor_opens(settings, monkeypatch):
+    import teleprompter.application as application
+    monkeypatch.setattr(application, "tray_host_available", lambda *a: False)
+    monkeypatch.setattr(application.Application, "autostart_requester", staticmethod(lambda e: None))
+
+    def steps(app):
+        yield 100
+        assert app.tray is None
+        assert app.editor.get_visible()                   # otherwise nothing would show
+
+    run_app(settings, steps, use_tray=True)
+
+
+def test_a_script_on_the_command_line_still_starts(settings, fake_tray):
+    def steps(app):
+        yield 300
+        assert app.dropdown is not None and app.dropdown.is_running
+
+    app = Application(script=SCRIPT, settings=settings, use_tray=True)
+    app.set_flags(Gio.ApplicationFlags.NON_UNIQUE)
+    errors = []
+
+    def on_activate(_app):
+        gen = steps(app)
+
+        def advance():
+            try:
+                GLib.timeout_add(next(gen), advance)
+            except StopIteration:
+                app.quit()
+            except Exception as exc:
+                errors.append(exc)
+                app.quit()
+            return False
+
+        GLib.idle_add(advance)
+
+    app.connect("activate", on_activate)
+    GLib.timeout_add(20000, app.quit)
+    assert app.run([]) == 0
+    if errors:
+        raise errors[0]

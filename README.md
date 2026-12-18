@@ -15,6 +15,11 @@ Built with Python, GTK 4 and libadwaita, so it looks at home on GNOME and Fedora
 - **Tray app**: left-click the tray icon to show/hide the prompter, scroll over
   it to change speed, right-click for Show/Hide, Play/Pause, Edit Script, Open
   Script, Settings and Quit. Closing the editor keeps it running in the tray.
+  It **starts in the tray** (just the icon; launch it again, or choose Edit
+  Script, for the editor) and **starts at login** — turn that off in
+  *Settings → Behavior → Start at login* (asked through the desktop's
+  Background portal, so it works in the Flatpak). Without a tray host
+  (GNOME without the AppIndicator extension) it opens the editor instead.
 - **System-wide shortcuts**: control the drop-down while another app — your
   video call — has focus: Ctrl+Alt+P show/hide, Ctrl+Alt+Space play/pause,
   Ctrl+Alt+Up/Down speed, Ctrl+Alt+Home back to start, Ctrl+Alt+V voice
@@ -401,9 +406,15 @@ Via the gear button in the header bar (written to
 ## Development
 
 ```bash
-pip install --user pytest
-python3 -m pytest -v
+sudo dnf install python3-pytest xorg-x11-server-Xvfb dbus-daemon
+scripts/test.sh -v
 ```
+
+`scripts/test.sh` runs the suite on a virtual display (Xvfb) with a private
+D-Bus session, so the hundreds of windows the GTK tests open, and the app
+tests' notifications and portal requests, never reach your desktop. Plain
+`pytest` refuses to run inside a desktop session for that reason (set
+`TELEPROMPTER_TESTS_ON_DESKTOP=1` to override).
 
 The core logic (`Script` and its Markdown conversion, `ScrollController`, `Countdown`, `SettingsStore`,
 `PromptSession` — modes, countdown, time left and pace — drop-down placement, the speech-to-script matcher and model installer,
@@ -416,7 +427,7 @@ model's recorded sample clips (needs `sherpa-onnx` and the model under
 those tests skip); the tray's D-Bus
 protocol and the global shortcuts (against a fake GlobalShortcuts portal) are
 tested on private buses (needs `dbus-daemon`); GTK-dependent tests skip automatically without a
-display (run them headless with `xvfb-run -a python3 -m pytest`). The
+display. The
 App tests never hand off to a Teleprompter you're running (the CLI test
 uses its own `TELEPROMPTER_APP_ID`). The
 `PromptView` tests render real frames and check where the text lands —

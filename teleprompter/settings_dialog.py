@@ -168,6 +168,13 @@ class SettingsDialog(Adw.PreferencesDialog):
         )
         behavior.add(self._row("3-second countdown before scrolling", self.countdown_switch))
 
+        self.start_at_login_switch = Gtk.Switch()
+        self.start_at_login_switch.set_active(store.get("start_at_login"))
+        self.start_at_login_switch.connect("notify::active", lambda *_: self._changed("start_at_login"))
+        login_row = self._row("Start at login", self.start_at_login_switch)
+        login_row.set_subtitle("In the system tray, ready to drop down")
+        behavior.add(login_row)
+
         self.default_wpm_spin = Gtk.SpinButton.new_with_range(20, 400, 1)
         self.default_wpm_spin.set_value(store.get("default_wpm"))
         self.default_wpm_spin.connect(
@@ -605,6 +612,7 @@ class SettingsDialog(Adw.PreferencesDialog):
             "dropdown_monitor": self._monitors[self.monitor_drop.get_selected()][0],
             "dropdown_offset": int(self.offset_spin.get_value()),
             "show_time": self.show_time_switch.get_active(),
+            "start_at_login": self.start_at_login_switch.get_active(),
             "scroll_mode": self._scroll_modes[self.scroll_mode_drop.get_selected()],
             "voice_language": self.selected_language(),
             "voice_model": self.selected_model(),

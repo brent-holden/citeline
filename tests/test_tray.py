@@ -277,3 +277,27 @@ def test_tray_host_available_follows_the_watcher(bus):
     assert pump_until(lambda: tray_host_available(probe))
     probe.close_sync(None)
     assert tray_host_available(probe) is False  # a dead bus counts as no tray
+
+
+def test_bus_name_is_unique_per_connection(monkeypatch):
+    """Flatpak apps all see pid 2: names must still differ between apps."""
+    import os
+    from teleprompter import tray as tray_mod
+    monkeypatch.setattr(os, "getpid", lambda: 2)
+
+    class Conn:
+        def __init__(self, unique):
+            self.unique = unique
+
+        def get_unique_name(self):
+            return self.unique
+
+        def register_object(self, *a):
+            return 1
+
+    monkeypatch.setattr(tray_mod.Gio, "bus_own_name_on_connection", lambda *a: 1)
+    monkeypatch.setattr(tray_mod.Gio, "bus_watch_name_on_connection", lambda *a: 1)
+    names = {tray_mod.Tray("app", "T", "icon", tray_mod.TrayMenu([]), lambda: None, lambda i: None,
+                           connection=Conn(u)).bus_name for u in (":1.21232", ":1.88")}
+    assert names == {"org.kde.StatusNotifierItem-2-1_21232", "org.kde.StatusNotifierItem-2-1_88"}
+    assert all(Gio.dbus_is_name(n) for n in names)

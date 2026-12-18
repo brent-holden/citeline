@@ -491,17 +491,19 @@ Via the gear button in the header bar (written to
 ## Development
 
 ```bash
-sudo dnf install python3-pytest xorg-x11-server-Xvfb dbus-daemon
-scripts/test.sh -v
+sudo dnf install podman
+scripts/test.sh -v          # any pytest arguments, e.g. tests/test_remote.py -k token
 ```
 
-`scripts/test.sh` runs the suite on a virtual display (Xvfb) with a private
-D-Bus session, so the hundreds of windows the GTK tests open, and the app
-tests' notifications and portal requests, never reach your desktop. That bus
-can't start services ([`scripts/test-session-bus.conf`](scripts/test-session-bus.conf))
-and `XDG_RUNTIME_DIR` is a fresh directory, so nothing the tests start (a
-document portal, gvfs) can touch your session's `/run/user/<uid>`. Plain
-`pytest` refuses to run inside a desktop session for that reason (set
+`scripts/test.sh` runs the suite in a rootless podman container, so it never
+touches your desktop: the hundreds of windows the GTK tests open go to a
+virtual display (Xvfb) inside the container, with a private D-Bus session,
+no network, no access to your session's portals, microphone,
+notifications or `/run/user/<uid>`, and the checkout mounted read-only. It
+runs at low CPU and I/O priority on half the cores, so the computer stays
+usable meanwhile. The image ([`scripts/Containerfile.test`](scripts/Containerfile.test),
+the same Fedora packages as CI) is built on first use and rebuilt when that
+file changes. Plain `pytest` refuses to run inside a desktop session (set
 `TELEPROMPTER_TESTS_ON_DESKTOP=1` to override).
 
 The core logic (`Script` and its Markdown conversion, `ScrollController`, `Countdown`, `SettingsStore`,

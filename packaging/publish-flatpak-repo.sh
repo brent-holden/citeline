@@ -128,8 +128,10 @@ fi
 echo "==> Pushing gh-pages"
 ORIGIN=$(git remote get-url origin)
 git -C "$OUT" init --quiet -b gh-pages
-git -C "$OUT" config user.name "$(git config user.name)"
-git -C "$OUT" config user.email "$(git config user.email)"
+# The same identity as this checkout's commits (git config, else the last
+# commit's author: git may be using its built-in default)
+git -C "$OUT" config user.name "$(git config user.name || git log -1 --format=%an)"
+git -C "$OUT" config user.email "$(git config user.email || git log -1 --format=%ae)"
 git -C "$OUT" add -A
 git -C "$OUT" commit --quiet -m "Flatpak repository: Citeline $VERSION"
 git -C "$OUT" push --quiet --force "$ORIGIN" gh-pages

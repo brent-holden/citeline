@@ -634,8 +634,9 @@ The RPM and deb builds run the test suite; every build works from the committed 
 to install the bundle for your user.
 
 `packaging/publish-flatpak-repo.sh` turns the Flatpak build into the signed
-repository site (OSTree repo, `.flatpakrepo`, `.flatpakref`, `index.html` in
-`dist/pages`) and, with `--push`, force-pushes it to the `gh-pages` branch
+repository site (OSTree repo, `.flatpakrepo`, `.flatpakref`, and the landing
+page `site/index.html` copied to `index.html`, in `dist/pages`) and, with
+`--push`, force-pushes it to the `gh-pages` branch
 that GitHub Pages serves. It signs with the dedicated key in
 `~/.local/share/citeline-release/gnupg` (or `GNUPGHOME`), whose public half
 is `packaging/flatpak/citeline-repo.gpg`. The repo is

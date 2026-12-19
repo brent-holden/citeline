@@ -97,27 +97,9 @@ RuntimeRepo=https://dl.flathub.org/repo/flathub.flatpakrepo
 IsRuntime=false
 GPGKey=$KEYDATA
 EOF
-cat > "$OUT/index.html" <<EOF
-<!doctype html>
-<html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Citeline Flatpak repository</title>
-<style>body{font:16px/1.5 sans-serif;max-width:46em;margin:2em auto;padding:0 1em}
-pre{background:#eee;padding:.6em;overflow-x:auto}</style>
-<h1>Citeline Flatpak repository</h1>
-<p>$SUMMARY. Install Citeline $VERSION (x86_64 and its runtime from
-Flathub) and get updates with <code>flatpak update</code> or GNOME Software:</p>
-<pre>flatpak install --user $BASE_URL/$APP.flatpakref</pre>
-<p>Or add the repository, then install from it:</p>
-<pre>flatpak remote-add --user --if-not-exists citeline $BASE_URL/citeline.flatpakrepo
-flatpak install --user citeline $APP</pre>
-<p>Run it from your app grid or with <code>flatpak run $APP</code>.
-The repository is signed with <a href="citeline-repo.gpg">this key</a>
-(fingerprint <code>$KEY</code>).</p>
-<p>See the <a href="$HOMEPAGE">README</a> for features and usage.</p>
-</html>
-EOF
+# The landing page is edited in the source tree; the Flatpak repo files
+# are generated next to it.
+cp "$PWD/site/index.html" "$OUT/index.html"
 touch "$OUT/.nojekyll"   # serve files as they are (Jekyll would hide some)
 du -sh "$OUT"
 if [ "$PUSH" = 0 ]; then
